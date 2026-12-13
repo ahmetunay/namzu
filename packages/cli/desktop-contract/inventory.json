@@ -1,0 +1,973 @@
+{
+  "schema": 1,
+  "desktopContract": 1,
+  "about": "What an installed Namzu Desktop application relies on from this command line, read from packages/desktop/src. Guarded by src/desktop-contract.test.ts. A change that removes or renames a name below, or changes a recorded shape in a way an installed application rejects, raises DESKTOP_CONTRACT. An addition an older application ignores only needs the new value recorded here.",
+  "rule": "Breaking for an already installed application: raise DESKTOP_CONTRACT (packages/cli/src/desktop-contract.ts) and record the new number here. Additive: record the new value here and say why in the same commit.",
+  "rendererEvents": {
+    "turn-state": {
+      "fields": ["sessionId", "revision", "at", "ledger"],
+      "ledgerFields": ["phase", "rows", "prompts"],
+      "reason": "Desktop main sends the window a complete in-memory turn snapshot in conversation order."
+    }
+  },
+  "initialize": {
+    "client": {
+      "protocolVersion": 1,
+      "capabilities": [
+        "permission",
+        "namzu/tasks"
+      ],
+      "optionalCapabilities": [
+        "namzu/browser-pane",
+        "namzu/browser-pane/new-tab",
+        "namzu/schedule-card",
+        "namzu/workflows",
+        "namzu/microsoft-sign-in"
+      ],
+      "clientInfoName": "namzu-desktop"
+    },
+    "answerFieldsRead": [
+      "agentInfo.name",
+      "extensions",
+      "promptAttachments",
+      "promptOptions",
+      "promptPasted",
+      "promptPermissionModes"
+    ],
+    "agentName": "namzu"
+  },
+  "coreMethods": [
+    "initialize",
+    "session/new",
+    "session/prompt",
+    "session/cancel",
+    "session/load"
+  ],
+  "requiredMethods": [
+    "namzu/project/status",
+    "namzu/project/trust",
+    "namzu/conversations/list",
+    "namzu/conversations/history",
+    "namzu/providers/status",
+    "namzu/providers/select",
+    "namzu/jobs/list",
+    "namzu/jobs/read",
+    "namzu/jobs/stop"
+  ],
+  "optionalGroups": {
+    "tasks": [
+      "namzu/tasks/list"
+    ],
+    "palCommunication": [
+      "namzu/pals/communication/peers",
+      "namzu/pals/communication/inbox",
+      "namzu/pals/communication/permissions/update",
+      "namzu/pals/communication/subscriptions/list",
+      "namzu/pals/communication/subscriptions/create",
+      "namzu/pals/communication/subscriptions/disable"
+    ],
+    "sideChat": ["namzu/side-chat/ask", "namzu/side-chat/cancel"],
+    "promptSuggestion": ["namzu/prompt-suggestion/ask"],
+    "projectFolders": ["namzu/project/folders"],
+    "projectContext": ["namzu/project/context"],
+    "sessionFolder": ["namzu/project/session-folder"],
+    "conversationActions": [
+      "namzu/conversations/rename",
+      "namzu/conversations/fork",
+      "namzu/conversations/markdown"
+    ],
+    "conversationMove": ["namzu/conversations/move"],
+    "archivedConversations": [
+      "namzu/conversations/archived",
+      "namzu/conversations/unarchive"
+    ],
+    "archiveManagement": ["namzu/conversations/delete"],
+    "attachmentImage": ["namzu/conversations/attachment"],
+    "terminals": [
+      "namzu/terminal/status",
+      "namzu/terminal/create",
+      "namzu/terminal/list",
+      "namzu/terminal/attach",
+      "namzu/terminal/detach",
+      "namzu/terminal/write",
+      "namzu/terminal/resize",
+      "namzu/terminal/ack",
+      "namzu/terminal/kill",
+      "namzu/terminal/close"
+    ],
+    "providerSetup": [
+      "namzu/providers/connections",
+      "namzu/providers/save_key",
+      "namzu/providers/remove_key",
+      "namzu/providers/test",
+      "namzu/providers/refresh"
+    ],
+    "customEndpoints": [
+      "namzu/providers/custom/list",
+      "namzu/providers/custom/add",
+      "namzu/providers/custom/change",
+      "namzu/providers/custom/remove",
+      "namzu/providers/custom/check"
+    ],
+    "providerSignIn": [
+      "namzu/providers/signin/available",
+      "namzu/providers/signin/start",
+      "namzu/providers/signin/status",
+      "namzu/providers/signin/cancel",
+      "namzu/providers/signin/complete"
+    ],
+    "providerSignOut": [
+      "namzu/providers/signin/signout"
+    ],
+    "projectGit": [
+      "namzu/project/git"
+    ],
+    "projectPr": [
+      "namzu/project/pr"
+    ],
+    "mcpActions": [
+      "namzu/mcp/login",
+      "namzu/mcp/login/status",
+      "namzu/mcp/login/cancel",
+      "namzu/mcp/logout",
+      "namzu/mcp/test"
+    ],
+    "mcpServers": [
+      "namzu/mcp/servers",
+      "namzu/mcp/approve"
+    ],
+    "userMcpServers": [
+      "namzu/mcp/user-servers",
+      "namzu/mcp/save-user-server",
+      "namzu/mcp/remove-user-server"
+    ],
+    "skillsList": [
+      "namzu/skills/list"
+    ],
+    "skillsCatalog": [
+      "namzu/skills/catalog",
+      "namzu/skills/files",
+      "namzu/skills/read_file"
+    ],
+    "skillsChange": ["namzu/skills/change"],
+    "skillsManage": [
+      "namzu/skills/stage",
+      "namzu/skills/install",
+      "namzu/skills/create",
+      "namzu/skills/remove"
+    ],
+    "marketplaceReview": [
+      "namzu/marketplaces/review"
+    ],
+    "pluginsManage": [
+      "namzu/marketplaces/preview",
+      "namzu/marketplaces/add",
+      "namzu/marketplaces/list",
+      "namzu/marketplaces/remove",
+      "namzu/marketplaces/update",
+      "namzu/marketplaces/available",
+      "namzu/plugins/plan",
+      "namzu/plugins/stage",
+      "namzu/plugins/install",
+      "namzu/plugins/enable",
+      "namzu/plugins/update_check",
+      "namzu/plugins/update",
+      "namzu/plugins/uninstall",
+      "namzu/ops/cancel"
+    ],
+    "browserStatus": [
+      "namzu/browser/status"
+    ],
+    "hooksView": [
+      "namzu/hooks/list"
+    ],
+    "scheduleView": [
+      "namzu/schedule/jobs",
+      "namzu/schedule/job",
+      "namzu/schedule/history",
+      "namzu/schedule/service"
+    ],
+    "scheduleActions": [
+      "namzu/schedule/pause",
+      "namzu/schedule/resume",
+      "namzu/schedule/run",
+      "namzu/schedule/delete"
+    ],
+    "scheduleService": [
+      "namzu/schedule/service/set"
+    ],
+    "scheduleCreate": [
+      "namzu/schedule/create"
+    ],
+    "scheduleConfirm": [
+      "namzu/schedule/confirm/review",
+      "namzu/schedule/confirm"
+    ],
+    "standingInstructions": [
+      "namzu/instructions/get",
+      "namzu/instructions/set"
+    ],
+    "savedMemory": [
+      "namzu/memory/list",
+      "namzu/memory/read",
+      "namzu/memory/update",
+      "namzu/memory/delete"
+    ],
+    "contextPanel": [
+      "namzu/session/context"
+    ],
+    "conversationSearch": [
+      "namzu/conversations/search"
+    ],
+    "projectUntrust": [
+      "namzu/project/untrust"
+    ],
+    "projectChanges": [
+      "namzu/project/changes",
+      "namzu/project/diff"
+    ],
+    "retryLastTurn": ["namzu/sessions/retry-last-turn"],
+    "turnRetry": [
+      "namzu/sessions/retry-status",
+      "namzu/sessions/retry"
+    ],
+    "abandonPaused": [
+      "namzu/sessions/abandon-paused"
+    ],
+    "agents": [
+      "namzu/agents/list",
+      "namzu/agents/read",
+      "namzu/agents/stop"
+    ],
+    "agentPause": ["namzu/agents/pause"],
+    "agentMessage": [
+      "namzu/agents/send"
+    ],
+    "workflows": [
+      "namzu/workflows/list",
+      "namzu/workflows/stop",
+      "namzu/workflows/skip"
+    ],
+    "toolImage": [
+      "namzu/tools/image"
+    ],
+    "toolOutput": [
+      "namzu/tools/output"
+    ],
+    "turnRedo": [
+      "namzu/turns/redo-preview",
+      "namzu/turns/redo"
+    ],
+    "turnRewind": [
+      "namzu/turns/rewind"
+    ],
+    "turnUndo": [
+      "namzu/turns/undo-status",
+      "namzu/turns/undo-preview",
+      "namzu/turns/undo"
+    ],
+    "liveInput": [
+      "namzu/conversations/input/status",
+      "namzu/conversations/input"
+    ],
+    "livePermissionMode": [
+      "namzu/session/set-permission-mode"
+    ],
+    "questionAnswer": [
+      "namzu/session/answer-question"
+    ],
+    "browserRevoke": [
+      "namzu/session/revoke-browser"
+    ],
+    "pals": [
+      "namzu/pals/list",
+      "namzu/pals/get",
+      "namzu/pals/create",
+      "namzu/pals/update",
+      "namzu/pals/conversations/list",
+      "namzu/pals/conversations/claim",
+      "namzu/pals/computer/status",
+      "namzu/pals/computer/start",
+      "namzu/pals/computer/stop",
+      "namzu/pals/computer/screen"
+    ],
+    "palInboxStart": [
+      "namzu/pals/inbox/status",
+      "namzu/pals/inbox/start"
+    ],
+    "palComputerControl": [
+      "namzu/pals/computer/take_over",
+      "namzu/pals/computer/return_control",
+      "namzu/pals/computer/input"
+    ],
+    "agentBrowserPane": [
+      "namzu/browser/pane/event",
+      "namzu/browser/pane/state"
+    ],
+    "limits": [
+      "namzu/limits/refresh"
+    ],
+    "projectCommit": [
+      "namzu/project/commit-preview",
+      "namzu/project/commit"
+    ],
+    "extensions": [
+      "namzu/extensions/list",
+      "namzu/extensions/add",
+      "namzu/extensions/license",
+      "namzu/extensions/notice",
+      "namzu/extensions/acknowledge",
+      "namzu/extensions/enable",
+      "namzu/extensions/disable",
+      "namzu/extensions/unlock",
+      "namzu/extensions/remove",
+      "namzu/extensions/grant",
+      "namzu/extensions/revoke",
+      "namzu/extensions/query",
+      "namzu/extensions/settings/get",
+      "namzu/extensions/settings/set",
+      "namzu/extensions/audit",
+      "namzu/extensions/background/get",
+      "namzu/extensions/background/set",
+      "namzu/extensions/ui",
+      "namzu/extensions/action",
+      "namzu/extensions/runner"
+    ]
+  },
+  "otherMethods": {
+    "about": "Methods the application calls without probing for them first; a host that lacks one answers an error to that one call.",
+    "methods": [
+      "namzu/config/get",
+      "namzu/config/set",
+      "namzu/conversations/archive",
+      "namzu/harnesses/list",
+      "namzu/harnesses/select",
+      "namzu/harnesses/release",
+      "namzu/pals/delete",
+      "namzu/pals/computer/stream",
+      "namzu/plugins/list",
+      "namzu/plugins/set_enabled",
+      "namzu/providers/models",
+      "namzu/providers/settings",
+      "namzu/providers/select_auto"
+    ]
+  },
+  "notifications": {
+    "about": "Notifications the application consumes, and where the host takes each name from.",
+    "consumed": [
+      {
+        "name": "session/update",
+        "from": "sdk ACP_CLIENT_NOTIFICATIONS.SESSION_UPDATE"
+      },
+      {
+        "name": "namzu/tasks/update",
+        "from": "sdk ACP_CLIENT_NOTIFICATIONS.TASK_UPDATE"
+      },
+      {
+        "name": "$/cancel_request",
+        "from": "sdk ACP_CLIENT_NOTIFICATIONS.CANCEL_REQUEST"
+      },
+      {
+        "name": "namzu/session/usage",
+        "from": "cli USAGE_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/outcome",
+        "from": "cli OUTCOME_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/computer-frame",
+        "from": "cli COMPUTER_FRAME_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/activity",
+        "from": "cli ACTIVITY_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/title",
+        "from": "cli TITLE_NOTIFICATION"
+      },
+      {
+        "name": "namzu/terminal/data",
+        "from": "cli TERMINAL_NOTIFICATIONS.data"
+      },
+      {
+        "name": "namzu/terminal/exit",
+        "from": "cli TERMINAL_NOTIFICATIONS.exit"
+      },
+      {
+        "name": "namzu/limits",
+        "from": "cli LIMITS_NOTIFICATION"
+      },
+      {
+        "name": "namzu/extensions/state",
+        "from": "cli EXTENSIONS_STATE_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/question",
+        "from": "cli QUESTION_NOTIFICATION"
+      },
+      {
+        "name": "namzu/session/question-closed",
+        "from": "cli QUESTION_CLOSED_NOTIFICATION"
+      },
+      {
+        "name": "namzu/workflows/ended",
+        "from": "cli WORKFLOW_ENDED_NOTIFICATION"
+      },
+      {
+        "name": "namzu/work/ended",
+        "from": "cli WORK_ENDED_NOTIFICATION"
+      }
+    ],
+    "requestsFromHost": [
+      {
+        "name": "session/request_permission",
+        "from": "sdk ACP_CLIENT_REQUESTS.REQUEST_PERMISSION"
+      },
+      {
+        "name": "namzu/browser/pane/open",
+        "from": "cli BROWSER_PANE_METHODS.open"
+      },
+      {
+        "name": "namzu/browser/pane/new-tab",
+        "from": "cli BROWSER_PANE_METHODS.newTab"
+      },
+      {
+        "name": "namzu/browser/pane/cdp",
+        "from": "cli BROWSER_PANE_METHODS.cdp"
+      },
+      {
+        "name": "namzu/browser/pane/close",
+        "from": "cli BROWSER_PANE_METHODS.close"
+      }
+    ]
+  },
+  "flags": {
+    "host": {
+      "command": "acp",
+      "flags": [
+        "--desktop"
+      ],
+      "about": "Started as `<entry> acp --desktop`; any other argument is refused."
+    },
+    "terminalUi": {
+      "flags": [
+        "--provider",
+        "--model",
+        "--effort",
+        "--permission-mode"
+      ],
+      "hiddenFlags": [
+        "--message"
+      ],
+      "about": "Passed to the terminal UI of a project view; the first message follows `--` as one argument. Builds already installed pass it as `--message=<text>`, a flag the CLI keeps accepting but hides from help.",
+      "permissionModeValues": [
+        "prompt",
+        "accept-edits",
+        "plan",
+        "bypass",
+        "auto",
+        "strict"
+      ]
+    },
+    "shortCommands": {
+      "command": "computer",
+      "verbs": [
+        "status",
+        "setup",
+        "stop idle"
+      ],
+      "legacyVerbs": [
+        "stop-idle"
+      ],
+      "flags": [
+        "--json",
+        "--yes",
+        "--plan",
+        "--resume-command",
+        "--bundle"
+      ]
+    }
+  },
+  "kernelFolder": {
+    "about": "Files the application reads from the folder that holds the command line (`<folder>/dist/bin.js`).",
+    "files": [
+      {
+        "path": "dist/bin.js",
+        "use": "the entry the application starts"
+      },
+      {
+        "path": "package.json",
+        "use": "the command line's version, field `version`"
+      },
+      {
+        "path": "node_modules/@namzu/sdk/package.json",
+        "use": "the engine's version, field `version`"
+      }
+    ]
+  },
+  "environment": {
+    "handsToKernel": [
+      {
+        "name": "ELECTRON_RUN_AS_NODE",
+        "value": "1",
+        "about": "the application's own program runs the command line as plain node"
+      },
+      {
+        "name": "NAMZU_PAL_COMPUTER_ENGINE",
+        "values": [
+          "docker",
+          "podman",
+          "wslc"
+        ],
+        "about": "the engine for the Pal computer; the application sets wslc on Windows unless the person chose one"
+      },
+      {
+        "name": "NAMZU_PAL_COMPUTER_BUNDLE",
+        "about": "a folder with a manifest.json whose imageRef names the image; the installer carries it"
+      }
+    ],
+    "sharedWithKernel": [
+      {
+        "name": "NAMZU_HOME",
+        "about": "where conversations and the trust list live; the application and the command line read the same one"
+      }
+    ]
+  },
+  "shapes": {
+    "about": "One digest per named exported shape of the small files the application mirrors by hand. The digest is taken over the printed declaration with comments and formatting removed, so only a change of meaning moves it. When one differs, the failure of src/desktop-contract.test.ts prints the new value.",
+    "files": {
+      "src/terminal/protocol.ts": {
+        "mirroredBy": "packages/desktop/src/shared/terminal-protocol.ts",
+        "digests": {
+          "TERMINAL_METHODS": "475add162d5c8410",
+          "TERMINAL_NOTIFICATIONS": "9836bed66c160b0d",
+          "TERMINAL_LIMITS": "44fa9d36adbc5913",
+          "TerminalInfo": "f09fb3c42e06bbc9",
+          "TerminalStatus": "03f71bc1be5de044",
+          "TerminalAttachResult": "d7bbd04544f8b987",
+          "TerminalDataNotification": "2712f0b4b7e48682",
+          "TerminalExitNotification": "d8f19db5a8d1095e",
+          "CreateRequest": "7c8602fa2f739f1e"
+        },
+        "names": [
+          "TERMINAL_METHODS",
+          "TERMINAL_NOTIFICATIONS",
+          "TERMINAL_LIMITS",
+          "TerminalInfo",
+          "TerminalStatus",
+          "TerminalAttachResult",
+          "TerminalDataNotification",
+          "TerminalExitNotification",
+          "CreateRequest"
+        ]
+      },
+      "src/commands/desktop-usage-feed.ts": {
+        "mirroredBy": "packages/desktop/src/shared/usage-protocol.ts",
+        "digests": {
+          "USAGE_NOTIFICATION": "c1e4e536e59f9e2e",
+          "UsageNotification": "a418a247c2191256"
+        },
+        "names": [
+          "USAGE_NOTIFICATION",
+          "UsageNotification"
+        ]
+      },
+      "src/commands/desktop-outcome-feed.ts": {
+        "mirroredBy": "packages/desktop/src/shared/outcome-protocol.ts",
+        "digests": {
+          "OUTCOME_NOTIFICATION": "653c298da2bf6577",
+          "OutcomeNotification": "a98c5c4a05f73e15"
+        },
+        "names": [
+          "OUTCOME_NOTIFICATION",
+          "OutcomeNotification"
+        ]
+      },
+      "src/commands/desktop-computer-feed.ts": {
+        "mirroredBy": "packages/desktop/src/shared/computer-protocol.ts",
+        "digests": {
+          "COMPUTER_FRAME_NOTIFICATION": "dd7a715deac84592",
+          "ComputerFrameNotification": "2b9dd7e73e363347"
+        },
+        "names": [
+          "COMPUTER_FRAME_NOTIFICATION",
+          "ComputerFrameNotification"
+        ]
+      },
+      "src/commands/desktop-title-feed.ts": {
+        "mirroredBy": "packages/desktop/src/shared/title-protocol.ts",
+        "digests": {
+          "TITLE_NOTIFICATION": "cb319df0bace3246",
+          "TitleNotification": "455de91f98e7651e"
+        },
+        "names": [
+          "TITLE_NOTIFICATION",
+          "TitleNotification"
+        ]
+      },
+      "src/config/hooks-report.ts": {
+        "mirroredBy": "packages/desktop/src/shared/hooks-report.ts",
+        "digests": {
+          "HOOKS_REPORT_VERSION": "e2f87582ca196902",
+          "HookOrigin": "e5e20d61c2dacf5c",
+          "HookState": "620280c22bd69c67",
+          "HookWhyCode": "2cccf802ff319a38",
+          "HookWhy": "80b87688e88ed483",
+          "HookType": "302bedd5a00cc281",
+          "HookRow": "07e3c83658b87f3a",
+          "HookModuleRow": "5645f12c6dbba5bf",
+          "HookProblem": "252aa1e17ca6760e",
+          "SwitchSource": "a420fcc5ccc42200",
+          "SwitchReport": "4d0d2af61833670b",
+          "HooksSwitches": "94f8c3941e4336cd",
+          "HooksReport": "2cc680c2e6497951"
+        },
+        "names": [
+          "HOOKS_REPORT_VERSION",
+          "HookOrigin",
+          "HookState",
+          "HookWhyCode",
+          "HookWhy",
+          "HookType",
+          "HookRow",
+          "HookModuleRow",
+          "HookProblem",
+          "SwitchSource",
+          "SwitchReport",
+          "HooksSwitches",
+          "HooksReport"
+        ]
+      },
+      "src/commands/desktop-limits-feed.ts": {
+        "mirroredBy": "packages/desktop/src/shared/limits-protocol.ts",
+        "digests": {
+          "LIMITS_NOTIFICATION": "92443c4fcbd87d8d",
+          "LIMITS_REFRESH_METHOD": "e307fd5f7617ba91",
+          "LimitsNotification": "842e963143614812",
+          "LimitsProviderNotice": "60a43b81d3cdb837",
+          "LimitsWindowNotice": "7a44c7ebb0af914d"
+        },
+        "names": [
+          "LIMITS_NOTIFICATION",
+          "LIMITS_REFRESH_METHOD",
+          "LimitsNotification",
+          "LimitsProviderNotice",
+          "LimitsWindowNotice"
+        ]
+      },
+      "src/commands/acp-desktop-question.ts": {
+        "mirroredBy": "packages/desktop/src/shared/question-protocol.ts",
+        "digests": {
+          "QUESTION_NOTIFICATION": "eb954f6ec738cdd8",
+          "QUESTION_CLOSED_NOTIFICATION": "22412f45e64e401e",
+          "ANSWER_QUESTION_METHOD": "f59b057ec3398168"
+        },
+        "names": [
+          "QUESTION_NOTIFICATION",
+          "QUESTION_CLOSED_NOTIFICATION",
+          "ANSWER_QUESTION_METHOD"
+        ]
+      },
+      "src/commands/desktop-host-schedule.ts": {
+        "mirroredBy": "packages/desktop/src/shared/schedule-protocol.ts",
+        "digests": {
+          "SCHEDULE_JOB_ID": "b81e30a5d26e5971",
+          "SCHEDULE_JOBS_MAX": "31dd869e65f3d8c0",
+          "SCHEDULE_HISTORY_MAX": "5465099b6c20502b",
+          "ScheduleStateCode": "104a87f028d00b77",
+          "ScheduleLastRunAnswer": "61c40e4185572d9d",
+          "ScheduleJobSummaryAnswer": "8f2dd81aef86cde7",
+          "ScheduleProblemAnswer": "d8ea9f18a81eeb7c",
+          "ScheduleJobsAnswer": "ff121f5486a1b1f6",
+          "ScheduleJobDetailAnswer": "2d5d4bc2220e9de8",
+          "ScheduleJobAnswer": "e85950029de50528",
+          "ScheduleHistoryEntryAnswer": "3d88d851f588e1ab",
+          "ScheduleHistoryAnswer": "78476d665b5a4321",
+          "ScheduleServiceStatus": "ab5d40c4dad9ebca",
+          "ScheduleServiceAnswer": "4cb92ae909656b7d"
+        },
+        "names": [
+          "SCHEDULE_JOB_ID",
+          "SCHEDULE_JOBS_MAX",
+          "SCHEDULE_HISTORY_MAX",
+          "ScheduleStateCode",
+          "ScheduleLastRunAnswer",
+          "ScheduleJobSummaryAnswer",
+          "ScheduleProblemAnswer",
+          "ScheduleJobsAnswer",
+          "ScheduleJobDetailAnswer",
+          "ScheduleJobAnswer",
+          "ScheduleHistoryEntryAnswer",
+          "ScheduleHistoryAnswer",
+          "ScheduleServiceStatus",
+          "ScheduleServiceAnswer"
+        ]
+      },
+      "src/commands/desktop-host-schedule-actions.ts": {
+        "mirroredBy": "packages/desktop/src/shared/schedule-protocol.ts",
+        "digests": {
+          "ScheduleActionAnswer": "a3150a1bd6a9630e"
+        },
+        "names": [
+          "ScheduleActionAnswer"
+        ]
+      }
+    }
+  },
+  "enums": {
+    "about": "Closed sets of string values that an engine reply or notification carries and a Desktop reader compares against a fixed list. `engine` names the source the members are read from (see src/__fixtures__/enum-members.ts for the notation); `members` is what that source holds now. Guarded by src/desktop-contract.test.ts (the engine list must equal `members`) and by packages/desktop/src/main/desktop-contract-enums.test.ts (the reader must handle every member, or it is listed under `tolerated` with the reason).",
+    "fields": {
+      "namzu/tasks/list.tasks[].status": {
+        "engine": "../sdk/src/types/task/index.ts#TaskStatus",
+        "members": [
+          "pending",
+          "in_progress",
+          "completed",
+          "failed"
+        ]
+      },
+      "namzu/tasks/update.task.status": {
+        "engine": "../sdk/src/types/task/index.ts#TaskStatus",
+        "members": [
+          "pending",
+          "in_progress",
+          "completed",
+          "failed"
+        ]
+      },
+      "namzu/turns/undo-status.turns[].status": {
+        "engine": "src/checkpoints/store.ts#TurnUndoState",
+        "members": [
+          "applied",
+          "undone",
+          "partially_undone",
+          "none",
+          "expired"
+        ]
+      },
+      "namzu/turns/undo-status.turns[].skipped[].reason": {
+        "engine": "src/checkpoints/manifest.ts#SkipReason",
+        "members": [
+          "too-large",
+          "outside-cwd",
+          "sandbox",
+          "snapshot-failed"
+        ]
+      },
+      "namzu/turns/undo-preview.status": {
+        "engine": "src/checkpoints/store.ts#UndoPreview.status",
+        "members": [
+          "applied",
+          "undone",
+          "partially_undone"
+        ]
+      },
+      "namzu/turns/undo-preview.files[].action": {
+        "engine": "src/checkpoints/undo-plan.ts#PlanAction",
+        "members": [
+          "restore",
+          "delete",
+          "noop",
+          "conflict"
+        ]
+      },
+      "namzu/turns/undo-preview.files[].reason": {
+        "engine": "src/checkpoints/undo-plan.ts#ConflictReason",
+        "members": [
+          "drifted",
+          "later-reply",
+          "unavailable",
+          "symlink",
+          "outside-cwd"
+        ]
+      },
+      "namzu/turns/undo.status": {
+        "engine": "src/commands/acp.ts#TurnUndoResult.status",
+        "members": [
+          "applied",
+          "undone",
+          "partially_undone",
+          "plan-changed"
+        ]
+      },
+      "namzu/turns/undo.files{}": {
+        "engine": "src/checkpoints/store.ts#UndoFileResult",
+        "members": [
+          "restored",
+          "removed",
+          "skipped",
+          "failed",
+          "noop"
+        ]
+      },
+      "namzu/providers/connections.providers[].state": {
+        "engine": "src/integrations/providers/connections.ts#ProviderConnection.state",
+        "members": [
+          "connected",
+          "not-connected"
+        ]
+      },
+      "namzu/providers/connections.providers[].how": {
+        "engine": "src/integrations/providers/connections.ts#ProviderConnectionHow",
+        "members": [
+          "environment",
+          "saved-key",
+          "claude-sign-in",
+          "codex-sign-in",
+          "gemini-sign-in",
+          "namzu-sign-in",
+          "opencode-key",
+          "local"
+        ]
+      },
+      "namzu/pals/communication/inbox.messages[].status": {
+        "engine": "../sdk/src/pals/communication/ingress-types.ts#PalIngressDeliveryState.phase",
+        "members": [
+          "pending",
+          "claimed",
+          "recorded"
+        ]
+      },
+      "namzu/pals/communication/inbox.messages[].sourceKind": {
+        "engine": "src/pals/desktop-communication.ts#PalInboxSourceKind",
+        "members": [
+          "pal",
+          "host-observation",
+          "operator-conversation",
+          "channel"
+        ]
+      },
+      "namzu/conversations/input/status.inputs[].status": {
+        "engine": "src/commands/acp.ts#CliLiveInputStatus.inputs[].status",
+        "members": [
+          "pending",
+          "delivered"
+        ]
+      },
+      "namzu/memory/list.memories[].origin": {
+        "engine": "src/commands/desktop-host-memory.ts#SavedMemoryView.origin",
+        "members": [
+          "you",
+          "namzu",
+          "conversation"
+        ]
+      },
+      "namzu/memory/list.memories[].state": {
+        "engine": "src/commands/desktop-host-memory.ts#SavedMemoryView.state",
+        "members": [
+          "active",
+          "set-aside",
+          "retired"
+        ]
+      },
+      "namzu/extensions/list.extensions[].state": {
+        "engine": "src/integrations/extensions/indicator.ts#ViewState",
+        "members": [
+          "added",
+          "needs-license",
+          "needs-notice",
+          "ready",
+          "starting",
+          "running",
+          "not-responding",
+          "stopped",
+          "failed",
+          "license-expired",
+          "license-grace",
+          "license-revoked",
+          "update-waiting"
+        ]
+      },
+      "namzu/hooks/list.hooks[].state": {
+        "engine": "src/config/hooks-report.ts#HookState",
+        "members": [
+          "runs",
+          "off",
+          "attaches-when-used",
+          "not-loaded"
+        ]
+      },
+      "namzu/hooks/list.hooks[].origin.kind": {
+        "engine": "src/config/hooks-report.ts#HookOriginKind",
+        "members": [
+          "config",
+          "plugin",
+          "skill",
+          "agent"
+        ]
+      },
+      "namzu/hooks/list.hooks[].type": {
+        "engine": "src/config/hooks-report.ts#HookType",
+        "members": [
+          "command",
+          "http",
+          "prompt",
+          "mcp_tool"
+        ],
+        "tolerated": {
+          "mcp_tool": "The Desktop hooks view draws a hook it does not know as a command; it lists the row and shows its run line. Teaching the view a fourth type is a follow-up."
+        }
+      },
+      "namzu/browser/status.state": {
+        "engine": "src/browser/status.ts#BrowserStatus.state",
+        "members": [
+          "ready",
+          "warning",
+          "unavailable",
+          "off",
+          "missing"
+        ]
+      },
+      "namzu/schedule/jobs.jobs[].state": {
+        "engine": "src/commands/desktop-host-schedule.ts#ScheduleJobSummaryAnswer.state",
+        "members": [
+          "pending-confirmation",
+          "active",
+          "held",
+          "paused",
+          "completed",
+          "expired"
+        ]
+      },
+      "namzu/schedule/jobs.jobs[].pausedBy": {
+        "engine": "src/commands/desktop-host-schedule.ts#ScheduleJobSummaryAnswer.pausedBy",
+        "members": [
+          "operator",
+          "auto-failure-streak",
+          "auto-event-rate",
+          "tool",
+          "run"
+        ]
+      },
+      "namzu/schedule/service.status": {
+        "engine": "src/commands/desktop-host-schedule.ts#ScheduleServiceAnswer.status",
+        "members": [
+          "running",
+          "installed",
+          "not-installed"
+        ]
+      },
+      "namzu/project/changes.files[].status": {
+        "engine": "src/commands/desktop-host-changes.ts#ProjectChangeFile.status",
+        "members": [
+          "modified",
+          "added",
+          "deleted",
+          "renamed",
+          "untracked",
+          "binary"
+        ]
+      },
+      "namzu/jobs/list[].status": {
+        "engine": "../sdk/src/runtime/jobs/registry.ts#BackgroundJobStatus",
+        "members": [
+          "running",
+          "exited",
+          "killed"
+        ]
+      }
+    }
+  }
+}

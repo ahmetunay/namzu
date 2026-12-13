@@ -1,0 +1,675 @@
+# Builds the Windows installer for Namzu Desktop and publishes it to the rolling GitHub release
+# `desktop-latest`, which is the update feed baked into every installed app
+# (packages/desktop/electron-builder.yml). Started by hand, from main only. It is a packaging job
+# only: it runs none of ci.yml's or release.yml's gates and is not part of their gate parity
+# (.github/scripts/check-workflow-gate-parity.mjs reads those two files only).
+#
+# A dispatch with dry_run set builds everything, uploads the installer as a seven-day artifact and
+# stops before `publish`. The first dispatch of a new image should be a dry run: download the
+# installer artifact, install it on a Windows PC and let the app load the image, then dispatch again
+# without dry_run. The feed reaches every installed app, so a published image is never an experiment.
+#
+# Four jobs, the same split a local build uses, after the image job:
+#   image    (Linux, read-only token)  builds the light Pal computer image with docker
+#   stage    (Linux, read-only token)  builds the workspace and stages the installer project
+#   package  (Windows, read-only token) runs electron-builder on the staged copy
+#   publish  (Linux, the only job with contents: write) checks the files, then uploads them and
+#            sets the release's title and notes (packages/desktop/scripts/feed-release-notes.mjs)
+# stage-installer.mjs is a Linux/WSL script (it spawns npm and pnpm without a shell and extracts
+# with tar), so it is not run on Windows. Third-party install scripts never see a write token.
+#
+# The version is the one `changeset version` wrote into packages/desktop/package.json. Never edit it
+# by hand. The input must equal it, so a mistyped dispatch cannot publish under another number.
+# Actions are pinned to full commit SHAs (checkout v5, pnpm/action-setup v5, setup-node v6,
+# upload-artifact v4, download-artifact v4).
+name: Desktop release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Must equal the version in packages/desktop/package.json
+        required: true
+        type: string
+      dry_run:
+        description: Build and check everything but do not publish (the installer stays a seven-day artifact)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  FEED_TAG: desktop-latest
+  ELECTRON_BUILDER_VERSION: 26.17.0
+
+jobs:
+  # The light Pal computer image: the `base` stage of packages/sandbox/local-computer/Dockerfile,
+  # tagged namzu-local-computer:2 (the reference the app and `namzu computer` load). The app loads
+  # the archive with `wslc load -i` and refuses it unless the loaded image id equals
+  # manifest.imageId, which is the digest of the image config. Docker's default store on some
+  # runners is the containerd one, where `docker image inspect` reports a manifest digest instead,
+  # so the job selects the classic store, proves it, and then reads the saved archive back
+  # (check-pal-image.mjs archive) instead of trusting the engine. That an archive of this shape
+  # loads in wslc is expected, not yet observed.
+  #
+  # The installer does not carry the archive. It is renamed here to a name that includes the start of
+  # its digest, published as a release asset of its own by the publish job, and downloaded by the
+  # app the first time a Pal's computer is needed; the installer carries only the manifest.
+  image:
+    name: Build the Pal computer image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # build-image.mjs compresses with Node's own zstd, which needs Node 22.15 or newer.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+
+      # The classic image store reports the config digest as the image id, which is what the app
+      # compares after loading. Select it, then fail if the daemon is not using it.
+      - name: Use Docker's classic image store
+        run: |
+          sudo mkdir -p /etc/docker
+          if [ -s /etc/docker/daemon.json ]; then
+            sudo jq '. + {features: ((.features // {}) + {"containerd-snapshotter": false})}' /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.new >/dev/null
+            sudo mv /etc/docker/daemon.json.new /etc/docker/daemon.json
+          else
+            echo '{"features":{"containerd-snapshotter":false}}' | sudo tee /etc/docker/daemon.json >/dev/null
+          fi
+          sudo systemctl restart docker
+          docker version
+          docker info
+          if docker info -f '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter'; then
+            echo "Docker still uses the containerd image store; its image ids are not config digests." >&2
+            exit 1
+          fi
+          echo "Base image: $(docker pull -q docker.io/library/node:22-bookworm-slim) $(docker image inspect --format '{{index .RepoDigests 0}}' docker.io/library/node:22-bookworm-slim)"
+
+      - name: Build and save the base stage
+        run: |
+          node packages/sandbox/local-computer/build-image.mjs --engine docker --stage base \
+            --tag namzu-local-computer:2 --format zst --out "$RUNNER_TEMP/pal-computer"
+          ls -l "$RUNNER_TEMP/pal-computer"
+
+      # A different archive must never have the name of one already published: installed apps name
+      # the archive they will download, and a release asset is never replaced.
+      - name: Name the archive for the release
+        run: |
+          node packages/desktop/scripts/name-pal-image.mjs "$RUNNER_TEMP/pal-computer"
+          ls -l "$RUNNER_TEMP/pal-computer"
+          cat "$RUNNER_TEMP/pal-computer/manifest.json"
+
+      # Read the archive back: one image, its config digest is manifest.imageId, its config carries
+      # manifest.protocol, and it is tagged namzu-local-computer:2. This is the check the app's own
+      # load-time comparison would otherwise fail on a PC.
+      - name: The saved archive is the image the manifest describes
+        run: node packages/desktop/scripts/check-pal-image.mjs archive "$RUNNER_TEMP/pal-computer"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pal-computer-image
+          path: |
+            ${{ runner.temp }}/pal-computer/manifest.json
+            ${{ runner.temp }}/pal-computer/namzu-local-computer-*.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+          # The archive is already compressed.
+          compression-level: 0
+
+  # The swap helper the installer packs (resources\updater\namzu-updater.exe). Windows only: the
+  # stage job below runs on Linux and takes the built file from this artifact. A copy of the build
+  # in ci.yml's windows-helper job, for the x64 target the installer is built for.
+  updater:
+    name: Build the swap helper
+    # A dispatch from another branch would publish that branch's code to every install.
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+
+      - name: Build and test the swap helper and the launcher
+        shell: pwsh
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-msvc -p namzu-updater -p namzu-launcher
+          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p namzu-updater-core -p namzu-updater -p namzu-launcher-core -p namzu-launcher
+          if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+          $exe = 'target\x86_64-pc-windows-msvc\release\namzu-updater.exe'
+          $said = ((& $exe --selftest | Out-String) -split "`n")[0].Trim()
+          if ($said -ne 'namzu-updater/1') { throw "the helper says '$said'" }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: namzu-updater
+          path: |
+            target/x86_64-pc-windows-msvc/release/namzu-updater.exe
+            target/x86_64-pc-windows-msvc/release/namzu-launcher.exe
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  stage:
+    name: Stage the installer project
+    needs: [image, updater]
+    # A dispatch from another branch would publish that branch's code to every install.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      electron: ${{ steps.version.outputs.electron }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Version matches the input
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          actual="$(node -p "require('./packages/desktop/package.json').version")"
+          if [ "$actual" != "$REQUESTED" ]; then
+            echo "packages/desktop/package.json is $actual but the dispatch asked for $REQUESTED." >&2
+            exit 1
+          fi
+          echo "version=$actual" >> "$GITHUB_OUTPUT"
+          echo "electron=$(node -p "require('./packages/desktop/package.json').devDependencies.electron")" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm -r build
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pal-computer-image
+          path: ${{ runner.temp }}/pal-computer
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: namzu-updater
+          path: ${{ runner.temp }}/updater
+
+      - name: Stage the installer project
+        run: |
+          node packages/desktop/scripts/stage-installer.mjs "$RUNNER_TEMP/stage" \
+            --updater "$RUNNER_TEMP/updater/namzu-updater.exe" \
+            --pal-computer-image "$(ls "$RUNNER_TEMP"/pal-computer/namzu-local-computer-*.tar.zst)" \
+            --pal-computer-manifest "$RUNNER_TEMP/pal-computer/manifest.json"
+
+      # stage-installer.mjs checks the manifest against the archive; this proves the staged folder
+      # that goes into the installer holds the manifest and nothing else (no archive, no README
+      # placeholder), with the fields the app checks its download against.
+      - name: The staged project carries the Pal computer image manifest only
+        run: node packages/desktop/scripts/check-pal-image.mjs manifest "$RUNNER_TEMP/stage/extra/pal-computer"
+
+      # stage-installer.mjs builds the document runtime (CPython 3.12 and the document libraries, from
+      # pinned downloads checked by hash) into extra/runtime/python; this proves the folder that goes
+      # into the installer is complete. The Windows build machine then runs its interpreter (installer-after-pack),
+      # and the install smoke runs the installed copy.
+      - name: The staged project carries the document runtime
+        run: node packages/desktop/scripts/check-packed.mjs --python-runtime "$RUNNER_TEMP/stage/extra/runtime/python" win32
+
+      - name: Pack the staged project
+        run: |
+          tar -czf "$RUNNER_TEMP/stage.tgz" -C "$RUNNER_TEMP/stage" .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-stage
+          path: ${{ runner.temp }}/stage.tgz
+          retention-days: 1
+          if-no-files-found: error
+          # The tarball is already gzip-compressed.
+          compression-level: 0
+
+  package:
+    name: Windows installer
+    needs: stage
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      VERSION: ${{ needs.stage.outputs.version }}
+      ELECTRON: ${{ needs.stage.outputs.electron }}
+    steps:
+      # Only the check script: the staged project does not carry it.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          # The Windows helper is built on this runner too (below), so the Rust workspace comes along.
+          sparse-checkout: |
+            packages/desktop/scripts/check-pal-image.mjs
+            packages/desktop/scripts/pack-layout.mjs
+            packages/desktop/scripts/check-app-update-feed.mjs
+            packages/desktop/scripts/installer-after-pack.cjs
+            packages/desktop/scripts/zip-writer.mjs
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            crates
+            conformance
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-stage
+          path: ${{ runner.temp }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: namzu-updater
+          path: ${{ runner.temp }}/updater-build
+
+      - name: Unpack the staged project and install electron-builder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\stage" | Out-Null
+          tar -xzf "$env:RUNNER_TEMP\stage.tgz" -C "$env:RUNNER_TEMP\stage"
+          if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\tools" | Out-Null
+          Push-Location "$env:RUNNER_TEMP\tools"
+          npm install --save-exact --ignore-scripts --no-audit --no-fund "electron-builder@$env:ELECTRON_BUILDER_VERSION" rcedit@4.0.1
+          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
+          Pop-Location
+          # The staged update needs two hooks in electron-builder's NSIS template (build/installer.nsh).
+          node "$env:RUNNER_TEMP\stage\patch-installer-template.mjs" "$env:RUNNER_TEMP\tools"
+          if ($LASTEXITCODE -ne 0) { throw 'patching the installer template failed' }
+
+      # crates/namzu-native, for the x64 installer: packed as resources\native\namzu-native.exe, which the
+      # app hands the engine in NAMZU_NATIVE_HELPER so Windows computer use does not run PowerShell
+      # scripts. It is asked hello and quit only; it is never asked to read or drive this runner's desktop.
+      - name: Build the Windows helper and put it into the staged project
+        shell: pwsh
+        env:
+          CARGO_HOME: ${{ runner.temp }}\cargo-home
+          CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
+          NAMZU_NATIVE_BUILD_HASH: ${{ github.sha }}
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+          cargo build --release --locked --target x86_64-pc-windows-msvc -p namzu-native
+          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+          $exe = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc\release\namzu-native.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "missing $exe" }
+          $target = "$env:RUNNER_TEMP\stage\extra\native"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -LiteralPath $exe -Destination "$target\namzu-native.exe"
+          if ((Get-Item "$target\namzu-native.exe").Length -eq 0) { throw 'the helper is empty' }
+
+      # The app is packed once, as a folder (afterPack, icons, fuses as before). pack-layout.mjs then
+      # builds the versioned layout around it: the launcher as Namzu.exe, the Electron program as
+      # app-<version>\Namzu-app.exe, current.json, the per-file manifest and the archive the
+      # background update downloads. The installer packs that layout, not the bare folder.
+      - name: Pack the app folder (unsigned, never published by electron-builder)
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/stage
+        run: |
+          node "$env:RUNNER_TEMP\tools\node_modules\electron-builder\cli.js" --win dir --x64 --publish never --config electron-builder.yml "--config.electronVersion=$env:ELECTRON"
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed' }
+          if (-not (Test-Path 'out\win-unpacked\Namzu.exe')) { throw 'out\win-unpacked\Namzu.exe is missing' }
+
+      # The launcher carries the product's icon and names, so shortcuts and the taskbar show Namzu.
+      - name: Give the launcher the app icon and names
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/tools
+        run: |
+          $launcher = "$env:RUNNER_TEMP\updater-build\namzu-launcher.exe"
+          if (-not (Test-Path $launcher)) { throw "missing $launcher" }
+          node -e "const rcedit=require('rcedit');rcedit(process.argv[1],{icon:process.argv[2],'version-string':{ProductName:'Namzu',FileDescription:'Namzu',CompanyName:'Namzu Contributors',OriginalFilename:'Namzu.exe',InternalName:'Namzu'},'file-version':process.argv[3],'product-version':process.argv[3]}).catch(e=>{console.error(e);process.exit(1)})" $launcher "$env:RUNNER_TEMP\stage\build\icon.ico" $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'rcedit failed' }
+
+      - name: Build the layout and the app archive
+        shell: pwsh
+        run: |
+          node packages\desktop\scripts\pack-layout.mjs `
+            --unpacked "$env:RUNNER_TEMP\stage\out\win-unpacked" `
+            --launcher "$env:RUNNER_TEMP\updater-build\namzu-launcher.exe" `
+            --version $env:VERSION `
+            --out "$env:RUNNER_TEMP\layout"
+          if ($LASTEXITCODE -ne 0) { throw 'pack-layout failed' }
+          Get-ChildItem "$env:RUNNER_TEMP\layout"
+
+      - name: Build the NSIS installer around the layout (unsigned, never published by electron-builder)
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/stage
+        run: |
+          node "$env:RUNNER_TEMP\tools\node_modules\electron-builder\cli.js" --win nsis --x64 --publish never --prepackaged "$env:RUNNER_TEMP\layout\root" --config electron-builder.yml "--config.electronVersion=$env:ELECTRON"
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed' }
+          Get-ChildItem out
+          foreach ($f in "Namzu-Setup-$env:VERSION.exe", "Namzu-Setup-$env:VERSION.exe.blockmap", 'latest.yml') {
+            if (-not (Test-Path "out\$f")) { throw "missing out\$f" }
+          }
+
+      # electron-builder copies extra/pal-computer to resources/pal-computer. The installer is
+      # compressed, so the unpacked build is what proves what went in: the manifest, and no archive.
+      # The path is derived from electron-builder.yml, so the log lists the real layout first.
+      - name: The unpacked build carries the Pal computer image manifest only
+        shell: bash
+        working-directory: ${{ runner.temp }}/stage
+        run: |
+          find out/win-unpacked/resources -maxdepth 3 | head -50
+          node "$GITHUB_WORKSPACE/packages/desktop/scripts/check-pal-image.mjs" manifest out/win-unpacked/resources/pal-computer
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-installer
+          path: |
+            ${{ runner.temp }}/stage/out/Namzu-Setup-${{ needs.stage.outputs.version }}.exe
+            ${{ runner.temp }}/stage/out/Namzu-Setup-${{ needs.stage.outputs.version }}.exe.blockmap
+            ${{ runner.temp }}/stage/out/latest.yml
+          # A dry run keeps the installer long enough to install it by hand.
+          retention-days: ${{ inputs.dry_run && 7 || 1 }}
+          if-no-files-found: error
+
+      # The files the layout's own updater reads: the app archive, latest.json naming it, and checksums.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-layout
+          path: |
+            ${{ runner.temp }}/layout/Namzu-app-${{ needs.stage.outputs.version }}.zip
+            ${{ runner.temp }}/layout/latest.json
+            ${{ runner.temp }}/layout/SHA256SUMS
+          retention-days: ${{ inputs.dry_run && 7 || 1 }}
+          if-no-files-found: error
+
+  # The installer about to be published is installed and started on clean machines first, as
+  # the runner's own account and as a new account whose name has a space and Turkish letters
+  # (packages/desktop/scripts/install-smoke.ps1, the same checks desktop-install-smoke.yml runs on
+  # pull requests). Nothing is published unless both pass, dry run or not.
+  install-smoke:
+    name: Install and start the release installer (${{ matrix.account }})
+    needs: [stage, package]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        account: [plain, turkish]
+    env:
+      VERSION: ${{ needs.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packages/desktop/scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-installer
+          path: ${{ runner.temp }}/installer
+
+      - name: The runner's own account installs and starts the app
+        if: matrix.account == 'plain'
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File packages\desktop\scripts\install-smoke.ps1 `
+            -Installer "$env:RUNNER_TEMP\installer\Namzu-Setup-$env:VERSION.exe" `
+            -Out C:\smoke\out -Label plain -RequireScreenshot
+          if ($LASTEXITCODE -ne 0) { throw "the install smoke failed ($LASTEXITCODE)" }
+
+      - name: A new account with a space and Turkish letters installs and starts the app
+        if: matrix.account == 'turkish'
+        shell: pwsh
+        run: |
+          .\packages\desktop\scripts\install-smoke-as-user.ps1 `
+            -Installer "$env:RUNNER_TEMP\installer\Namzu-Setup-$env:VERSION.exe" `
+            -SmokeScript "$PWD\packages\desktop\scripts\install-smoke.ps1" `
+            -Out C:\smoke\out
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-install-smoke-${{ matrix.account }}
+          path: C:\smoke\out
+          retention-days: 7
+          if-no-files-found: warn
+
+  publish:
+    name: Publish to the rolling release
+    needs: [image, stage, package, install-smoke]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.stage.outputs.version }}
+    steps:
+      # Read-only checkout at this commit: the notes script and CHANGELOG.md are read from it. The
+      # write token is not kept in the checkout.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-installer
+          path: installer
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pal-computer-image
+          path: pal-computer
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-layout
+          path: layout
+
+      # latest.json is what the layout's updater trusts: it must name exactly this archive.
+      - name: The layout feed names exactly this archive
+        working-directory: layout
+        run: |
+          node --input-type=module -e "
+            import { createHash } from 'node:crypto'
+            import { readFileSync, readdirSync } from 'node:fs'
+            const v = process.env.VERSION
+            const name = 'Namzu-app-' + v + '.zip'
+            const feed = JSON.parse(readFileSync('latest.json', 'utf8'))
+            const bytes = readFileSync(name)
+            const fail = (m) => { console.error(m); process.exit(1) }
+            if (feed.schema !== 1) fail('latest.json schema is ' + feed.schema)
+            if (feed.version !== v) fail('latest.json version is ' + feed.version + ', expected ' + v)
+            if (feed.archive.name !== name) fail('latest.json archive is ' + feed.archive.name)
+            if (feed.archive.size !== bytes.length) fail('latest.json size does not match ' + name)
+            if (feed.archive.sha512 !== createHash('sha512').update(bytes).digest('hex')) fail('latest.json sha512 does not match ' + name)
+            if (!/^[0-9a-f]{64}\$/.test(feed.manifestDigest)) fail('latest.json manifestDigest is not a SHA-256')
+            const files = readdirSync('.').sort().join(',')
+            if (files !== ['SHA256SUMS', 'latest.json', name].sort().join(',')) fail('unexpected files: ' + files)
+          "
+
+      # latest.yml is what every install trusts, and its sha512 is the only integrity check, so the
+      # files are proven to agree before anything is uploaded.
+      - name: The feed file names exactly this installer
+        working-directory: installer
+        run: |
+          node --input-type=module -e "
+            import { createHash } from 'node:crypto'
+            import { readFileSync, readdirSync } from 'node:fs'
+            const v = process.env.VERSION
+            const exe = 'Namzu-Setup-' + v + '.exe'
+            const yml = readFileSync('latest.yml', 'utf8')
+            const field = (name) => (yml.match(new RegExp('^' + name + ':\\\\s*(\\\\S+)\\\\s*$', 'm')) ?? [])[1]
+            const sum = createHash('sha512').update(readFileSync(exe)).digest('base64')
+            const fail = (m) => { console.error(m); process.exit(1) }
+            if (field('version') !== v) fail('latest.yml version is ' + field('version') + ', expected ' + v)
+            if (field('path') !== exe) fail('latest.yml path is ' + field('path') + ', expected ' + exe)
+            if (field('sha512') !== sum) fail('latest.yml sha512 does not match ' + exe)
+            const files = readdirSync('.').sort().join(',')
+            if (files !== ['latest.yml', exe, exe + '.blockmap'].sort().join(',')) fail('unexpected files: ' + files)
+          "
+
+      - name: Create the rolling release once
+        run: |
+          gh release view "$FEED_TAG" >/dev/null 2>&1 || gh release create "$FEED_TAG" \
+            --prerelease --latest=false \
+            --title "Namzu Desktop" \
+            --notes "Update feed read by the installed Namzu Desktop app. It holds the newest installer and the one before it; do not delete this release."
+
+      # A version is never reused: replacing the bytes under a number people already run would make
+      # their sha512 check fail, so a second upload of the same version stops here.
+      - name: This version is not on the feed yet
+        run: |
+          if gh release view "$FEED_TAG" --json assets --jq '.assets[].name' | grep -Fxq "Namzu-Setup-$VERSION.exe"; then
+            echo "Namzu-Setup-$VERSION.exe is already on $FEED_TAG; bump the version instead." >&2
+            exit 1
+          fi
+
+      # The page people open to download the app must describe the version it carries. The previous
+      # installer is read now, before this one is uploaded; the notes are built before anything is
+      # uploaded too, so a version missing from CHANGELOG.md stops the job with the feed untouched.
+      - name: Find the previous installer on the feed
+        run: |
+          previous="$(gh release view "$FEED_TAG" --json assets --jq '.assets[].name' \
+            | sed -n 's/^Namzu-Setup-\(.*\)\.exe$/\1/p' | sort -V -r | head -n 1)"
+          if ! printf '%s' "$previous" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.]+)?$'; then
+            previous=""
+          fi
+          echo "Previous installer on the feed: ${previous:-none}"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+
+      # Repository code runs here, so the write token is not in its environment.
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ''
+        run: |
+          node packages/desktop/scripts/feed-release-notes.mjs \
+            --version "$VERSION" ${PREVIOUS:+--previous "$PREVIOUS"} \
+            --installer "installer/Namzu-Setup-$VERSION.exe" \
+            --out "$RUNNER_TEMP/release-notes.md"
+
+      # The Pal computer image goes first of all: an installer on the feed names an archive that must
+      # already be there. A name is never reused for different bytes (it includes the start of the
+      # archive's digest), so an asset that is already there must be the same size or the job stops.
+      - name: Upload the Pal computer image, never over another one
+        working-directory: pal-computer
+        run: |
+          archive="$(ls namzu-local-computer-*.tar.zst)"
+          size="$(stat -c %s "$archive")"
+          onfeed="$(gh release view "$FEED_TAG" --json assets --jq ".assets[] | select(.name == \"$archive\") | .size")"
+          if [ -n "$onfeed" ]; then
+            if [ "$onfeed" != "$size" ]; then
+              echo "$archive is on $FEED_TAG with $onfeed bytes, this one has $size; refusing to continue." >&2
+              exit 1
+            fi
+            echo "$archive is already on $FEED_TAG."
+          else
+            gh release upload "$FEED_TAG" "$archive"
+          fi
+          cp manifest.json "${archive%.tar.zst}.manifest.json"
+          gh release upload "$FEED_TAG" --clobber "${archive%.tar.zst}.manifest.json"
+
+      # The installer and its blockmap go first and latest.yml last, so the feed never names a file
+      # that is not there yet. Older blockmaps stay on the release for differential updates.
+      - name: Upload the archive and the installer, then the feed files
+        run: |
+          # `file#label` only sets a display label: the asset keeps the file's name, so each release
+          # would collide with the one before. The copy carries the version in its real name.
+          cp layout/SHA256SUMS "layout/SHA256SUMS-$VERSION"
+          gh release upload "$FEED_TAG" "layout/Namzu-app-$VERSION.zip" "layout/SHA256SUMS-$VERSION"
+          gh release upload "$FEED_TAG" "installer/Namzu-Setup-$VERSION.exe" "installer/Namzu-Setup-$VERSION.exe.blockmap"
+          # Both feed files last, so neither names a file that is not there yet: latest.json is read by
+          # installs in the versioned layout, latest.yml by installs that still update the old way.
+          gh release upload "$FEED_TAG" --clobber layout/latest.json
+          gh release upload "$FEED_TAG" --clobber installer/latest.yml
+
+      - name: Name the release and set its notes
+        run: |
+          gh release edit "$FEED_TAG" --title "Namzu Desktop $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      # Keep this version and the one before it (their blockmaps give the next update a small
+      # download); remove older ones so the release does not grow without bound.
+      - name: Remove installers older than the previous one
+        run: |
+          gh release view "$FEED_TAG" --json assets --jq '.assets[].name' \
+            | sed -n 's/^Namzu-Setup-\(.*\)\.exe$/\1/p' | sort -V -r | tail -n +3 \
+            | while read -r old; do
+                echo "Removing $old"
+                gh release delete-asset "$FEED_TAG" "Namzu-Setup-$old.exe" --yes
+                gh release delete-asset "$FEED_TAG" "Namzu-Setup-$old.exe.blockmap" --yes || true
+              done
+
+      # The layout's archives follow the installers: this version and the one before it stay (a client
+      # one version behind downloads the newest only, but a download in progress names the older).
+      - name: Remove app archives older than the previous one
+        run: |
+          gh release view "$FEED_TAG" --json assets --jq '.assets[].name' \
+            | sed -n 's/^Namzu-app-\(.*\)\.zip$/\1/p' | sort -V -r | tail -n +3 \
+            | while read -r old; do
+                echo "Removing archive $old"
+                gh release delete-asset "$FEED_TAG" "Namzu-app-$old.zip" --yes
+                gh release delete-asset "$FEED_TAG" "SHA256SUMS-$old" --yes || true
+              done
+
+      # An installer on the feed names one image archive, and an app a few versions behind still sets
+      # its Pal computer up from the archive ITS manifest names. So the six newest archives are kept
+      # (with their manifests), and the one this release's manifest names is never removed, however old
+      # its file is (an archive that was already on the feed keeps its original date).
+      - name: Remove Pal computer images no recent installer names
+        working-directory: pal-computer
+        run: |
+          keep="$(jq -r .file manifest.json)"
+          gh release view "$FEED_TAG" --json assets \
+            | jq -r --arg keep "$keep" '[.assets[] | select(.name | test("^namzu-local-computer-.*\\.tar\\.zst$"))] | sort_by(.createdAt) | reverse | .[6:][] | select(.name != $keep) | .name' \
+            | while read -r old; do
+                echo "Removing $old"
+                gh release delete-asset "$FEED_TAG" "$old" --yes
+                gh release delete-asset "$FEED_TAG" "${old%.tar.zst}.manifest.json" --yes || true
+              done
+
+      # What the installer names must be downloadable from the feed: one byte, asked for with a Range
+      # header the way the app asks. A 404 here fails the job instead of the first person to update.
+      - name: The image this release names can be downloaded
+        working-directory: pal-computer
+        run: |
+          archive="$(jq -r .file manifest.json)"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${FEED_TAG}/${archive}"
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -sS -L -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-0' "$url" || true)"
+            if [ "$status" = "206" ] || [ "$status" = "200" ]; then
+              echo "$archive answers $status."
+              exit 0
+            fi
+            echo "$archive answered $status (attempt $attempt)." >&2
+            sleep 10
+          done
+          echo "$archive, named by this release's manifest, cannot be downloaded from $FEED_TAG." >&2
+          exit 1

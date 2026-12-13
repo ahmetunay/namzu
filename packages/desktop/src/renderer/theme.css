@@ -1,0 +1,745 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+	/* Tailwind's size and weight utilities land on the type scale defined in :root below. */
+	--text-xs: var(--text-caption);
+	--text-xs--line-height: var(--leading-caption);
+	--text-sm: var(--text-small);
+	--text-sm--line-height: var(--leading-small);
+	--text-base: var(--text-interface);
+	--text-base--line-height: var(--leading-interface);
+	--text-lg: var(--text-heading);
+	--text-lg--line-height: var(--leading-heading);
+	--text-xl: var(--text-title);
+	--text-xl--line-height: var(--leading-title);
+	--text-2xl: var(--text-display);
+	--text-2xl--line-height: var(--leading-display);
+	--text-3xl: var(--text-display);
+	--text-3xl--line-height: var(--leading-display);
+	--font-weight-normal: var(--weight-text);
+	--font-weight-medium: var(--weight-control);
+	--font-weight-semibold: var(--weight-strong);
+	--font-weight-bold: var(--weight-strong);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-placeholder: var(--placeholder);
+	--color-secondary-label: var(--secondary-label);
+	--color-message: var(--message-surface);
+	--color-message-foreground: var(--message-foreground);
+	--color-message-action: var(--message-action);
+	--color-message-action-foreground: var(--message-action-foreground);
+	--color-message-action-hover: var(--message-action-hover);
+	--color-icon-muted: var(--icon-muted);
+	--color-error: var(--error);
+	--color-error-foreground: var(--error-foreground);
+	--color-destructive: var(--error);
+	--color-destructive-foreground: var(--error-foreground);
+	--color-warning: var(--warning);
+	--color-warning-surface: var(--warning-surface);
+	--color-warning-foreground: var(--warning-foreground);
+	--color-surface: var(--surface);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+	--color-sidebar-row-hover: var(--sidebar-row-hover);
+	--color-sidebar-row-selected: var(--sidebar-row-selected);
+	--color-sidebar-row-active: var(--sidebar-row-active);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-control-surface: var(--sidebar-control-surface);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--radius-2xl: calc(var(--radius) + 8px);
+	--radius-3xl: calc(var(--radius) + 12px);
+	--shadow-composer: 0 12px 28px -18px rgb(0 0 0 / 40%);
+	--shadow-composer-dark: 0 14px 32px -18px rgb(0 0 0 / 75%);
+	--background-image-composer-seam-below: linear-gradient(
+		to bottom,
+		transparent,
+		var(--chat-composer-glass-surface)
+	);
+	--background-image-composer-seam-above: linear-gradient(
+		to top,
+		transparent,
+		var(--chat-composer-attached-surface)
+	);
+}
+:root {
+	/* Type: the app ships its own faces (see the @font-face rules at the end of this file) and keeps
+	   the platform's stacks behind them. "Interface font: System" in Settings sets
+	   data-interface-font="system" on the root, which points --font-sans and --font-mono at the
+	   platform stacks alone. The terminal reads --font-terminal, so that setting leaves it as it is. */
+	--font-sans-system: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+	--font-mono-system: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+		monospace;
+	--font-sans-app: "Geist", var(--font-sans-system);
+	--font-mono-app: "Geist Mono", var(--font-mono-system);
+	/* The serif voice: Geist Serif first, then whatever serif the machine has. It sets the headings of a
+	   document page and the title of Customize, and the word Namzu in the sidebar. "Your device's" drops
+	   the shipped face and leaves the machine's serif alone. */
+	--font-serif-system: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+	--font-document-app: "Geist Serif", var(--font-serif-system);
+	--font-document: var(--font-document-app);
+	--font-sans: var(--font-sans-app);
+	--font-mono: var(--font-mono-app);
+	--font-terminal: var(--font-mono-app);
+	/* The display voice: the pixel face, for a few large words only (see renderer/display-face.ts).
+	   The interface face is its fallback, and "Your device's" points it at the platform stack, so
+	   no pixel letter is drawn then. */
+	--font-display-app: "Geist Pixel", var(--font-sans-app);
+	/* The brand voice: the word Namzu at the top of the sidebar, in the serif cut of the same family. */
+	--font-brand-app: var(--font-document-app);
+	--font-display: var(--font-display-app);
+	--font-brand: var(--font-brand-app);
+	--radius: 0.625rem;
+	--radius-control: 0.5rem;
+	--control-radius: var(--radius-control);
+	--sidebar-content-inset: var(--frame-row-inset);
+	--app-scrollbar-width: 6px;
+	--app-scrollbar-thumb: rgb(217 217 217);
+	--app-scrollbar-thumb-hover: rgb(191 191 191);
+	--sidebar-control-gap: 0.5rem;
+	--sidebar-row-content-inset: 0.625rem;
+	--chat-max-width: var(--frame-column-width);
+	/* The type scale: seven sizes with their line-heights on a 2 px grid, and three weights. Nothing
+	   in the renderer is bolder than --weight-strong. */
+	--text-caption: 12px;
+	--leading-caption: 16px;
+	--text-small: 13px;
+	--leading-small: 18px;
+	--text-interface: 14px;
+	--leading-interface: 20px;
+	--text-reading: 15px;
+	--leading-reading: 22px;
+	--text-heading: 17px;
+	--leading-heading: 24px;
+	--text-title: 20px;
+	--leading-title: 28px;
+	--text-display: 28px;
+	--leading-display: 36px;
+	--weight-text: 400;
+	--weight-control: 500;
+	--weight-strong: 600;
+	/* Code: blocks and diffs. --diffs-font-size follows --font-size-code. */
+	--font-size-code: 13px;
+	--leading-code: 20px;
+	--diffs-font-size: var(--font-size-code);
+	/* The frame: one rhythm for the header, the rows and the foot. Every rule that places or sizes
+	   one of these reads the token; none repeats the number. A row is inset from the sidebar's
+	   edge, padded, holds a 16px icon slot and a gap, so every label starts at --frame-label-start.
+	   The values are fixed positions, so a few (10, 22) are not on the 2/4/6/8/12/16/20/24/32
+	   scale used everywhere else. */
+	--frame-header-height: 36px;
+	--frame-tab-height: 28px;
+	--frame-control-size: 28px;
+	--frame-row-height: 32px;
+	--frame-row-space: 2px;
+	--frame-row-first: 8px;
+	--frame-row-inset: 8px;
+	--frame-row-inset-end: 10px;
+	--frame-row-padding: 10px;
+	--frame-icon-slot: 16px;
+	--frame-row-gap: 10px;
+	--frame-row-radius: 10px;
+	--frame-label-start: calc(
+		var(--frame-row-inset) +
+		var(--frame-row-padding) +
+		var(--frame-icon-slot) +
+		var(--frame-row-gap)
+	);
+	--frame-row-action: 24px;
+	--frame-row-action-inset: 4px;
+	--frame-title-band: 28px;
+	--frame-title-before: 22px;
+	--frame-title-after: 4px;
+	--frame-thread-height: 28px;
+	/* How far a project's conversations sit inside the guide line under its folder, and the line's colour. */
+	--sidebar-nest-inset: 2px;
+	--sidebar-nest-row-padding: 6px;
+	--sidebar-nest-line: color-mix(in srgb, var(--sidebar-border) 70%, transparent);
+	--frame-thread-space: 2px;
+	--frame-day-band: 22px;
+	--frame-day-before: 8px;
+	--frame-day-after: 2px;
+	--frame-foot-height: 45px;
+	--frame-foot-button: 28px;
+	--frame-foot-start: calc(
+		var(--frame-row-inset) +
+		var(--frame-row-padding) +
+		var(--frame-icon-slot) /
+		2 -
+		var(--frame-foot-button) /
+		2
+	);
+	--frame-rail-width: 48px;
+	--frame-rail-button: 32px;
+	--frame-bar-gap: 4px;
+	--frame-bar-inset: 8px;
+	--frame-title-inset: 24px;
+	/* The header's left cluster: a menu button (not on macOS, which keeps the system menu bar), the
+	   sidebar toggle, back and forward, each a control wide, 12 in from the sidebar's edge and 12 before
+	   the title or the strip of tabs. On macOS the traffic lights take the first 80 of the window. */
+	--frame-cluster-inset: 12px;
+	--frame-cluster-gap: 4px;
+	--frame-cluster-after: 12px;
+	--frame-cluster-count: 4;
+	--frame-lights-inset: 80px;
+	/* Where the window's own buttons begin when the system has not said: they end the header band. */
+	--frame-caption-fallback: 142px;
+	--frame-controls-inset: 0px;
+	/* The input box, the row under it and the column they share. The dock at rest is the box, the gap,
+	   the row and the space under the row. */
+	--frame-input-height: 44px;
+	--frame-input-radius: 12px;
+	--frame-below-gap: 8px;
+	--frame-below-height: 24px;
+	--frame-below-bottom: 8px;
+	--frame-below-inset: 10px;
+	--frame-dock-rest: calc(
+		var(--frame-input-height) +
+		var(--frame-below-gap) +
+		var(--frame-below-height) +
+		var(--frame-below-bottom)
+	);
+	--frame-column-width: 768px;
+	--frame-column-side: 32px;
+	--frame-column-side-narrow: 16px;
+	/* The turn: what the transcript is drawn on. Its text sits in a column narrower than the input box,
+	   --turn-gutter in from the pane's edges (wider than 600px; the narrow gutter below it) and never wider than
+	   --turn-column-width. Every rule that places or sizes a part of a turn reads one of these. */
+	--turn-column-width: 736px;
+	--turn-gutter: 58px;
+	--turn-gutter-narrow: 42px;
+	--turn-top: 32px;
+	--turn-message-radius: 10px;
+	--turn-message-pad-y: 12px;
+	--turn-message-pad-x: 16px;
+	--turn-message-share: 80%;
+	/* From the bottom of the person's message to the top of the first row under it. */
+	--turn-message-gap: 34px;
+	--turn-paragraph-gap: 12px;
+	--turn-list-marker: 5px;
+	--turn-list-marker-inset: 13px;
+	--turn-list-marker-top: 9px;
+	--turn-list-text-inset: 37px;
+	--turn-list-gap: 4px;
+	--turn-code-height: 17px;
+	--turn-code-radius: 4px;
+	--turn-code-pad: 4px;
+	/* The folded row: one sentence, its chevron after it. */
+	--turn-row-height: 28px;
+	--turn-fold-before: 14px;
+	--turn-fold-after: 12px;
+	--turn-chevron-gap: 7px;
+	--turn-chevron-width: 6px;
+	--turn-chevron-height: 8px;
+	/* The open block of steps. */
+	--turn-block-gap: 8px;
+	--turn-block-radius: 8px;
+	--turn-block-row: 36px;
+	--turn-block-inset: 12px;
+	--turn-block-after: 20px;
+	--turn-edge: color-mix(in srgb, var(--foreground) 6%, transparent);
+	/* The working row's mark: four square dots in two rows of two. */
+	--turn-mark-size: 14px;
+	--turn-mark-dot: 4px;
+	--turn-mark-gap: 8px;
+	/* The plan while the turn runs. */
+	--turn-plan-gap: 20px;
+	--turn-plan-pad: 16px;
+	--turn-plan-radius: 12px;
+	--turn-plan-pitch: 28px;
+	--turn-plan-mark: 16px;
+	--turn-plan-mark-gap: 8px;
+	/* Jump to latest. */
+	--turn-latest-size: 36px;
+	--turn-latest-gap: 20px;
+	/* The request for permission: a card of padding --ask-pad with a band across its top, the path in a row of
+	   its own, the preview as a framed block and a footer whose buttons are 28 high. */
+	--ask-pad: 16px;
+	/* The question card is tighter than the approval: 14 at the sides, rows 6 above and below. */
+	--ask-pad-question: 14px;
+	--ask-row-air: 6px;
+	--ask-band: 48px;
+	/* The band sits inside the card's 1px ring, so its top corners are one pixel tighter than the card's. */
+	--ask-band-radius: calc(var(--radius-card) - 1px);
+	--ask-fill: color-mix(in srgb, var(--foreground) 6%, transparent);
+	--ask-path-gap: 10px;
+	--ask-path-height: 43px;
+	--ask-path-radius: 8px;
+	--ask-path-pad: 16px;
+	--ask-preview-gap: 16px;
+	--ask-preview-radius: 8px;
+	--ask-preview-air: 6px;
+	--ask-row: 20px;
+	--ask-line-end: 28px;
+	--ask-code-start: 50px;
+	--ask-bar: 6px;
+	--ask-stripe: 2px;
+	--ask-tint: 22%;
+	--ask-foot-gap: 24px;
+	--ask-button: 28px;
+	--ask-button-radius: 8px;
+	--ask-button-gap: 16px;
+	--ask-quiet: color-mix(in srgb, var(--foreground) 16%, transparent);
+	--ask-split-divider: 14px;
+	--ask-chip-height: 18px;
+	--ask-chip-radius: 4px;
+	--ask-chip-gap: 8px;
+	/* The input box grows by one line per line of text; its controls stay on the last line. */
+	--box-line: 22px;
+	--box-send: 28px;
+	--box-send-radius: 8px;
+	--box-stop-square: 12px;
+	--box-stop-radius: 2px;
+	--box-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
+	/* A notice docked above the box. */
+	--notice-height: 48px;
+	--notice-text-start: 44px;
+	--notice-close: 28px;
+	--notice-close-edge: 10px;
+	/* The three starters on the home screen. */
+	--start-width: 320px;
+	--start-height: 40px;
+	--start-gap: 12px;
+	--start-radius: 12px;
+	--start-edge: color-mix(in srgb, var(--foreground) 8%, transparent);
+	--start-icon: 16px;
+	--start-icon-start: 12px;
+	--start-icon-gap: 8px;
+	--start-heading-gap: 24px;
+	/* One set of rules for every menu, list popover and select: the surface, the rows, the caption,
+	   the separator and where the menu sits from the control that opened it. A row is one line (28) or a
+	   title over a description (46); the text starts 10 in, or 38 in after a 16 px icon; a chosen row
+	   carries a check 9 from its right edge on the title's line. */
+	--menu-radius: 12px;
+	--menu-padding: 5px;
+	--menu-row-height: 28px;
+	--menu-row-height-described: 46px;
+	--menu-row-radius: 8px;
+	--menu-row-padding-block: 4px;
+	--menu-text-inset: 10px;
+	--menu-icon-size: 16px;
+	--menu-icon-gap: 12px;
+	--menu-label-start: calc(var(--menu-text-inset) + var(--menu-icon-size) + var(--menu-icon-gap));
+	--menu-check-size: 16px;
+	--menu-check-inset: 9px;
+	--menu-check-reserve: calc(var(--menu-check-inset) + var(--menu-check-size) + 8px);
+	--menu-caption-block: 25px;
+	--menu-separator-space: 4px;
+	--menu-separator-inset: 10px;
+	--menu-min-width: 128px;
+	--menu-max-width: 320px;
+	--menu-highlight: color-mix(in srgb, var(--foreground) 8%, transparent);
+	/* A dialog: one padding, one corner, one confirm width and one button height. */
+	--dialog-padding: 16px;
+	--dialog-radius: 12px;
+	--dialog-confirm-width: 400px;
+	--dialog-gap: 8px;
+	--dialog-actions-gap: 16px;
+	--dialog-button-height: 28px;
+	--dialog-button-radius: 8px;
+	--dialog-scrim: color-mix(in srgb, black 40%, transparent);
+	/* Settings: a column no wider than the input box's, headings that open a group, rows of one height,
+	   and a switch that reads in the text colour. A row is 12 above and below its content: a label and a
+	   28 px control make 52, a label over one line of description makes 68 (the copy block carries 1 px
+	   above and below its two lines, the one pixel that brings 42 to 44). */
+	--settings-column-width: var(--frame-column-width);
+	/* The Settings dialog: 1024 x 761 in a 1280 x 833 window (128 at the sides, 36 above and below), never
+	   larger, the nav column 211 wide, the title band 44, the close button 28 at 8 from the corner. */
+	--settings-dialog-width: 1024px;
+	--settings-dialog-height: 761px;
+	--settings-dialog-margin-x: 128px;
+	--settings-dialog-margin-y: 36px;
+	--settings-dialog-radius: 12px;
+	--settings-dialog-title-height: 44px;
+	--settings-dialog-close-size: 28px;
+	--settings-dialog-close-inset: 8px;
+	--settings-nav-width: 211px;
+	--settings-nav-min-width: 168px;
+	--settings-nav-icon-width: 56px;
+	--settings-nav-pad: 16px;
+	--settings-nav-row-radius: 8px;
+	--settings-scrim: color-mix(in srgb, black 52%, transparent);
+	--settings-search-height: 28px;
+	--settings-search-radius: 8px;
+	--settings-group-before: 40px;
+	--settings-group-after: 16px;
+	--settings-title-after: 16px;
+	--settings-row-padding: 12px;
+	--settings-row-copy-pad: 1px;
+	--settings-copy-gap: 4px;
+	--settings-control-height: 28px;
+	--settings-control-radius: 8px;
+	--settings-segment-radius: calc(var(--settings-control-radius) - 2px);
+	--settings-switch-width: 36px;
+	--settings-switch-height: 20px;
+	--settings-switch-knob: 16px;
+	--settings-switch-inset: 2px;
+	--settings-switch-travel: calc(
+		var(--settings-switch-width) -
+		var(--settings-switch-knob) -
+		2 *
+		var(--settings-switch-inset)
+	);
+	--settings-choice-size: 16px;
+	--settings-off-edge: color-mix(in srgb, var(--foreground) 55%, transparent);
+	/* The search overlay: its size, how far below the window's centre it sits, the input row and the list. */
+	--palette-width: 672px;
+	--palette-height: 584px;
+	--palette-drop: 18px;
+	--palette-radius: 16px;
+	--palette-input-top: 18px;
+	--palette-input-height: 33px;
+	--palette-side: 24px;
+	--palette-list-inset: 10px;
+	--palette-row-height: 36px;
+	--palette-row-radius: 8px;
+	--palette-row-inset: 12px;
+	--palette-icon-size: 16px;
+	--palette-icon-gap: 12px;
+	--palette-caption-gap: 8px;
+	--palette-footer-height: 42px;
+	--palette-key-height: 18px;
+	--palette-key-radius: 4px;
+	/* The panes beside a conversation (the numbers that place them are in pane-grid.ts). A 1px line divides
+	   a pane from its neighbour and a 7px zone on it takes the pointer. A pane's header is 44 high; its title
+	   starts 20 in; its controls are 28 square, 4 apart and the last 8 from the edge. */
+	--panel-seam: 1px;
+	--panel-grab-zone: 7px;
+	--panel-grab-line: 2px;
+	--panel-header-height: 44px;
+	--panel-title-inset: 20px;
+	--panel-control-gap: 4px;
+	--panel-control-inset: 8px;
+	--panel-file-row: 28px;
+	--panel-open-fill: 8%;
+	--workspace-topbar-height: var(--frame-header-height);
+	--workspace-gutter: var(--frame-title-inset);
+	--workspace-gutter-start: var(--workspace-gutter);
+	--workspace-gutter-end: var(--workspace-gutter);
+	--glass-opacity: 80%;
+	--glass-blur: 12px;
+	--glass-saturation: 1.14;
+	/* Motion: five durations and four easings. --motion-duration and --motion-ease
+	   keep their original values until each surface moves onto the scale. */
+	--dur-instant: 60ms;
+	--dur-quick: 120ms;
+	--dur-base: 200ms;
+	--dur-sheet: 300ms;
+	--dur-slow: 450ms;
+	--ease-out: cubic-bezier(0.165, 0.84, 0.44, 1);
+	--ease-snap: cubic-bezier(0.32, 0.72, 0, 1);
+	--ease-settle: cubic-bezier(0.19, 1, 0.22, 1);
+	--ease-pop: cubic-bezier(0.34, 1.3, 0.64, 1);
+	--placeholder-delay: 500ms;
+	--placeholder-fade: 150ms;
+	/* A loading placeholder is held back for --placeholder-delay and then fades in, so a load that
+	   finishes first never shows one. Reduced motion keeps the wait and drops the fade. */
+	--placeholder-reveal: placeholder-reveal var(--placeholder-fade) var(--ease-out)
+		var(--placeholder-delay) backwards;
+	--placeholder-reveal-still: placeholder-reveal 1ms linear var(--placeholder-delay) backwards;
+	--motion-duration: 220ms;
+	--motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	/* Shape: semantic radii. */
+	--radius-code: 4px;
+	--radius-chip: 6px;
+	--radius-card: 12px;
+	--radius-panel: 16px;
+	--radius-composer: var(--frame-input-radius);
+	--radius-pill: 999px;
+	/* Layers: named tiers, lowest to highest. A tooltip and a toast must read over a dialog, so
+	   dialogs sit below the popover tier. Component-local stacking (-1 to 10) stays literal. */
+	--z-local: 1;
+	--z-sticky: 20;
+	--z-panel: 30;
+	--z-panel-raised: 35;
+	--z-scrim-nav: 45;
+	--z-nav: 50;
+	--z-rail: 55;
+	--z-titlebar: 60;
+	--z-overlay-scrim: 110;
+	--z-overlay: 111;
+	--z-scrim: 120;
+	--z-dialog: 121;
+	--z-dialog-top: 122;
+	--z-popover: 130;
+	--z-tooltip: 140;
+	--z-toast: 1000;
+	--sidebar-icon-color: color-mix(
+		in srgb,
+		var(--contrast-sidebar-muted-foreground) 60%,
+		var(--sidebar)
+	);
+	--contrast-muted-foreground: var(--muted-foreground);
+	--contrast-foreground: var(--foreground);
+	--contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+	--contrast-sidebar-foreground: var(--sidebar-foreground);
+	font-family: var(--font-sans);
+	font-size: 16px;
+	-webkit-font-smoothing: antialiased;
+}
+:root {
+	color-scheme: light;
+	--background: #ffffff;
+	--chrome: var(--sidebar);
+	--toolbar: #ffffff;
+	--toolbar-foreground: #27272a;
+	--toolbar-border: #e4e4e7;
+	--toolbar-control: #ffffff;
+	--toolbar-control-foreground: #27272a;
+	--toolbar-control-hover: #f4f4f5;
+	--surface: #ffffff;
+	--surface-raised: #fcfcfc;
+	--popover: #ffffff;
+	--foreground: #27272a;
+	--muted-foreground: #71717b;
+	--border: #e4e4e7;
+	--input: #d4d4d8;
+	--ring: #176b29;
+	--primary: #176b29;
+	--primary-foreground: #ffffff;
+	--secondary: #fafafa;
+	--secondary-foreground: #27272a;
+	--muted: #fafafa;
+	--muted-foreground: #71717b;
+	--placeholder: #71717b;
+	--secondary-label: #71717b;
+	--icon-muted: #71717b;
+	--error: #fb2c36;
+	--error-foreground: #c10007;
+	--error-surface: #fcebec;
+	--warning: #fe9a00;
+	--warning-foreground: #bb4d00;
+	--warning-surface: #fcf4e8;
+	--file-pdf: #c10007;
+	--file-word: #1d4ed8;
+	--file-excel: #176b29;
+	--file-powerpoint: #bb4d00;
+	--update: #176b29;
+	--update-foreground: #176b29;
+	--update-surface: #e5f5e8;
+	--accent: #f4f4f5;
+	--accent-foreground: #18181b;
+	--message-surface: #f4f4f5;
+	--message-foreground: #27272a;
+	--message-action: #176b29;
+	--message-action-foreground: #ffffff;
+	--message-action-hover: #125521;
+	--code-background: #ffffff;
+	--code-foreground: #27272a;
+	--sidebar: #fbfbfb;
+	--sidebar-foreground: #27272a;
+	--sidebar-muted-foreground: #71717b;
+	--sidebar-control-surface: #f4f4f5;
+	--sidebar-row-hover: #f5f5f5;
+	--sidebar-row-active: rgb(39 39 42 / 16%);
+	--sidebar-row-selected: #f0f0f0;
+	--sidebar-border: #e4e4e7;
+	--terminal-background: #fcfcfc;
+	--terminal-foreground: #27272a;
+	--terminal-cursor: #26384e;
+	--terminal-selection: #d0d6dd;
+	--terminal-scrollbar: #d6d6d6;
+	--terminal-scrollbar-hover: #bdbdbd;
+	--card: var(--surface-raised);
+	--popover-foreground: var(--foreground);
+}
+.dark {
+	color-scheme: dark;
+	--background: #181818;
+	--chrome: var(--sidebar);
+	--toolbar: #181818;
+	--toolbar-foreground: #f5f5f5;
+	--toolbar-border: #191919;
+	--toolbar-control: #111111;
+	--toolbar-control-foreground: #f5f5f5;
+	--toolbar-control-hover: #141414;
+	--surface: #222222;
+	--surface-raised: #303030;
+	--popover: #2a2a2a;
+	--foreground: #f5f5f5;
+	--muted-foreground: #979797;
+	--border: rgb(255 255 255 / 6%);
+	--input: rgb(255 255 255 / 8%);
+	--ring: #5fff5f;
+	--primary: #5fff5f;
+	--primary-foreground: #071207;
+	--secondary: #111111;
+	--secondary-foreground: #f5f5f5;
+	--muted: #111111;
+	--muted-foreground: #979797;
+	--placeholder: #979797;
+	--secondary-label: #979797;
+	--icon-muted: #979797;
+	--error: #fb414a;
+	--error-foreground: #ff6467;
+	--error-surface: #301214;
+	--warning: #fe9a00;
+	--warning-foreground: #ffb900;
+	--warning-surface: #312108;
+	--file-pdf: #ff6467;
+	--file-word: #8db2ff;
+	--file-excel: #5fd068;
+	--file-powerpoint: #ff9a3c;
+	--update: #5fff5f;
+	--update-foreground: #5fff5f;
+	--update-surface: #152719;
+	--accent: #252525;
+	--accent-foreground: #f5f5f5;
+	--message-surface: #262626;
+	--app-scrollbar-thumb: rgb(255 255 255 / 8%);
+	--app-scrollbar-thumb-hover: rgb(255 255 255 / 12%);
+	--message-foreground: #f5f5f5;
+	--message-action: #5fff5f;
+	--message-action-foreground: #071207;
+	--message-action-hover: #83ff83;
+	--code-background: #111111;
+	--code-foreground: #f5f5f5;
+	--sidebar: #121212;
+	--sidebar-foreground: #f1f3f7;
+	--sidebar-muted-foreground: #a3a3a3;
+	--sidebar-control-surface: #1c1c1c;
+	--sidebar-row-hover: rgb(241 243 247 / 8%);
+	--sidebar-row-active: rgb(241 243 247 / 16%);
+	--sidebar-row-selected: rgb(241 243 247 / 7%);
+	--sidebar-border: var(--border);
+	--terminal-background: #0a0a0a;
+	--terminal-foreground: #f5f5f5;
+	--terminal-cursor: #5fff5f;
+	--terminal-selection: #343a47;
+	--terminal-scrollbar: #222222;
+	--terminal-scrollbar-hover: #363636;
+	--card: var(--surface-raised);
+	--popover-foreground: var(--foreground);
+}
+
+/* Colour-derived tokens resolve against the theme of the element they apply on. */
+:root,
+.dark {
+	--shadow-1: 0 1px 2px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 8%);
+	--shadow-2: 0 2px 4px rgb(0 0 0 / 7%), 0 6px 16px rgb(0 0 0 / 8%);
+	--shadow-popover: 0 8px 24px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 8%);
+	--shadow-dialog: 0 24px 80px rgb(0 0 0 / 24%);
+	--ring-hairline: 0 0 0 1px var(--border);
+	--focus-ring: 0 0 0 2px var(--background), 0 0 0 4px
+		color-mix(in srgb, var(--ring) 70%, transparent);
+	--focus-ring-inset: inset 0 0 0 2px color-mix(in srgb, var(--ring) 70%, transparent);
+	/* A text field shows focus as a quieter border, never the accent ring: the caret already says where typing goes. */
+	--field-focus-border: color-mix(in srgb, var(--foreground) 38%, var(--border));
+	--focus-ring-danger: 0 0 0 2px var(--background), 0 0 0 4px
+		color-mix(in srgb, var(--error) 70%, transparent);
+	--ink-1: color-mix(in srgb, var(--foreground) 5%, transparent);
+	--ink-2: color-mix(in srgb, var(--foreground) 10%, transparent);
+	--ink-3: color-mix(in srgb, var(--foreground) 20%, transparent);
+	--ink-4: color-mix(in srgb, var(--foreground) 35%, transparent);
+}
+.dark {
+	--shadow-1: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 8px rgb(0 0 0 / 32%);
+	--shadow-2: 0 2px 4px rgb(0 0 0 / 34%), 0 6px 16px rgb(0 0 0 / 36%);
+	--shadow-popover: 0 8px 24px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 20%);
+	--shadow-dialog: 0 24px 80px rgb(0 0 0 / 60%);
+}
+
+.dark {
+	--dialog-scrim: color-mix(in srgb, black 50%, transparent);
+	--glass-blur: 16px;
+	--glass-saturation: 1.08;
+}
+
+:root {
+	--diff-addition: #059669;
+	--diff-deletion: #ef4444;
+	--contrast-border: var(--border);
+	--stage-art-bottom: #e9f4e9;
+	--stage-art-mid: #c1e7c7;
+	--stage-art-top: #88cfa0;
+	--stage-art-highlight: #218645;
+	--stage-art-secondary: #258d50;
+	--stage-art-celeste-highlight: #438f55;
+	--stage-art-celeste-secondary: #8bc895;
+	--stage-art-violet-highlight: #3c8047;
+	--stage-art-tertiary: #5baf69;
+	--stage-art-grid-line: #228140;
+	--stage-art-line: #2a8645;
+}
+.dark {
+	--stage-art-bottom: #09220f;
+	--stage-art-mid: #0e3d1d;
+	--stage-art-top: #1c6130;
+	--stage-art-highlight: #a9ffab;
+	--stage-art-secondary: #5fff5f;
+	--stage-art-celeste-highlight: #afffc1;
+	--stage-art-celeste-secondary: #77d595;
+	--stage-art-violet-highlight: #b5ff8c;
+	--stage-art-tertiary: #83d470;
+	--stage-art-grid-line: #8bffa3;
+	--stage-art-line: #c1ffd2;
+}
+
+/* The shipped faces: one variable file each, so every weight from 100 to 900 is exact on every
+   platform. `block` holds the text back for the few milliseconds a local file takes rather than
+   painting the platform face first and then reflowing; index.html preloads all three. The mono
+   keeps its code ligatures in a stylistic set that is off unless asked for, and nothing here asks. */
+@font-face {
+	font-family: "Geist";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: block;
+	src: url("/fonts/Geist-wght.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Geist";
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: block;
+	src: url("/fonts/Geist-Italic-wght.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Geist Mono";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: block;
+	src: url("/fonts/GeistMono-wght.woff2") format("woff2");
+}
+/* The display face: pixel letters, shape Square, one static weight. Its vertical metrics are the
+   sans face's (same ascent, descent and a 532 against 530 x-height), so a line that mixes the two
+   keeps its baseline and its height. */
+@font-face {
+	font-family: "Geist Pixel";
+	font-style: normal;
+	font-weight: 400;
+	font-display: block;
+	src: url("/fonts/GeistPixel-Square.woff2") format("woff2");
+}
+/* The serif face: Geist Serif as one variable file, for the word Namzu, the title of Customize and the
+   headings of a document page (400 and 500 are used). */
+@font-face {
+	font-family: "Geist Serif";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: block;
+	src: url("/fonts/GeistSerifVF.woff2") format("woff2");
+}
+:root[data-interface-font="system"] {
+	--font-sans: var(--font-sans-system);
+	--font-mono: var(--font-mono-system);
+	--font-display: var(--font-sans-system);
+	--font-document: var(--font-serif-system);
+	--font-brand: var(--font-serif-system);
+}

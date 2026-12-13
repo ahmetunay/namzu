@@ -1,0 +1,192 @@
+.subagent-pane {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	background: var(--background);
+}
+.subagent-pane-header {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.5rem 0.75rem;
+	border-block-end: 1px solid var(--border);
+}
+.subagent-pane-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.subagent-pane-spacer {
+	flex: 1;
+}
+.subagent-pane-switcher {
+	position: relative;
+	min-width: 0;
+}
+.subagent-pane-menu,
+.subagent-chip-list {
+	position: absolute;
+	z-index: 5;
+	margin: 0.25rem 0 0;
+	padding: 0.25rem;
+	list-style: none;
+	min-width: 14rem;
+	max-width: 22rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	background: var(--popover, var(--background));
+	box-shadow: var(--shadow-popover);
+}
+.subagent-pane-menu button,
+.subagent-chip-list button {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+	padding: 0.375rem 0.5rem;
+	border-radius: var(--radius-chip);
+	text-align: start;
+}
+.subagent-pane-menu button:hover,
+.subagent-chip-list button:hover {
+	background: var(--accent);
+}
+.subagent-chip-list {
+	inset-block-end: 100%;
+	inset-inline-start: 0;
+}
+.subagent-chip-list button {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+}
+.subagent-pane-dot,
+.subagent-chip-dot {
+	flex: none;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: var(--muted-foreground);
+}
+.subagent-pane-dot[data-running],
+.subagent-chip-dot {
+	background: var(--primary, currentColor);
+}
+.subagent-pane-body {
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	padding: 0.75rem;
+}
+/* Code and tables follow the pane's width: a wider pane shows more, a narrow one scrolls inside the block. */
+.subagent-pane-body :is(pre, table) {
+	max-width: 100%;
+	overflow-x: auto;
+}
+.subagent-pane-task {
+	padding-block-end: 0.5rem;
+}
+.subagent-pane-model {
+	margin: 0 0 0.75rem;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+}
+.subagent-pane-model span {
+	margin-inline-end: 0.5rem;
+	font-weight: 500;
+}
+.subagent-pane-queued-mark {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+}
+.subagent-pane-footer {
+	margin: 0.25rem 0 0.5rem;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+}
+.compact-composer {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	margin: 0 0.75rem 0.75rem;
+}
+.compact-composer-box {
+	display: flex;
+	align-items: flex-end;
+	gap: 0.5rem;
+	padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--background);
+}
+.compact-composer-box textarea {
+	flex: 1;
+	min-width: 0;
+	max-height: 8rem;
+	resize: none;
+	field-sizing: content;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	font: inherit;
+}
+.subagent-chip-wrap {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	padding-block-end: 0.375rem;
+}
+.subagent-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-pill);
+	background: var(--background);
+	font-size: var(--text-small);
+	cursor: pointer;
+}
+
+/* A thread open in the main area of a project fills the column the chat leaves; the chat stays mounted and hidden. */
+.chat-stage[data-thread-open] {
+	display: none;
+}
+.project-thread-main {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+}
+.project-thread-main .subagent-pane {
+	flex: 1;
+}
+.subagent-pane-back {
+	gap: 0.25rem;
+	padding-inline-start: 0.25rem;
+}
+.subagent-pane-task-label {
+	margin: 0 0 0.25rem;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+}
+.subagent-pane-brief-toggle {
+	margin: 0 0 0.75rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	text-decoration: underline;
+	cursor: pointer;
+}
+.subagent-pane-brief-toggle:hover {
+	color: var(--foreground);
+}

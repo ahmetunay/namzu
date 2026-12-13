@@ -1,0 +1,217 @@
+.attachment-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.attachment-item {
+	display: flex;
+	align-items: center;
+	position: relative;
+	gap: 8px;
+	max-width: 100%;
+	padding: 6px 8px 6px 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--background);
+	animation: attachment-arrive 160ms var(--motion-ease);
+}
+.attachment-image,
+.attachment-file-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border: 0;
+	padding: 0;
+	border-radius: var(--radius-control);
+	color: var(--muted-foreground);
+	background: var(--accent);
+	overflow: hidden;
+}
+.attachment-image {
+	cursor: zoom-in;
+}
+.attachment-image img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.attachment-file-icon svg {
+	width: 22px;
+	height: 22px;
+}
+.attachment-name {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: 2px;
+}
+.attachment-name > span {
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+/* A long name gives up its middle, never its ending: the extension is what tells files apart. */
+.attachment-name > .attachment-name-split {
+	display: flex;
+	overflow: hidden;
+}
+.attachment-name-stem {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.attachment-name-ending {
+	flex: none;
+}
+.attachment-name small {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+/* Sent images sit above the bubble, right-aligned; the pending box and the loaded image share one size. */
+.attachment-groups {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 8px;
+	min-width: 0;
+}
+.attachment-cards {
+	align-items: flex-start;
+	justify-content: flex-end;
+}
+.attachment-card:not([data-attachment-state="unavailable"]):not(
+		[data-attachment-state="no-preview"]
+	) {
+	padding: 0;
+	border-radius: var(--radius-card);
+	overflow: hidden;
+}
+.attachment-card:not([data-attachment-state="unavailable"]):not(
+		[data-attachment-state="no-preview"]
+	)
+	.attachment-name {
+	display: none;
+}
+.attachment-grid {
+	/* Four tiles and three gaps: a fifth wraps, and the last row sits against the right edge. */
+	gap: 6px;
+	max-width: calc(4 * 162px + 3 * 6px);
+}
+.attachment-card-box {
+	display: grid;
+	place-items: center;
+	width: 160px;
+	height: auto;
+	aspect-ratio: 1;
+	border-radius: 0;
+	background: var(--accent);
+	color: var(--muted-foreground);
+}
+.attachment-card-pending svg {
+	width: 18px;
+	height: 18px;
+	animation: attachment-spin 1s linear infinite;
+}
+/* The composer's row: large square thumbnails and compact chips side by side, scrolling sideways. */
+.attachment-tray {
+	position: relative;
+	min-width: 0;
+}
+.attachment-tray-row {
+	flex-wrap: nowrap;
+	align-items: flex-start;
+	gap: 8px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding-bottom: 4px;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
+}
+.attachment-tray-row > .attachment-item {
+	flex: none;
+}
+.attachment-tray[data-fade-end] .attachment-tray-row {
+	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+	mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.attachment-tray[data-fade-start] .attachment-tray-row {
+	-webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+	mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+}
+.attachment-tray[data-fade-start][data-fade-end] .attachment-tray-row {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent,
+		#000 40px,
+		#000 calc(100% - 40px),
+		transparent
+	);
+	mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+.attachment-tile {
+	padding: 0;
+	overflow: hidden;
+	border-radius: var(--radius-card);
+}
+.attachment-tile .attachment-name {
+	display: none;
+}
+.attachment-tile-box {
+	display: grid;
+	place-items: center;
+	flex: none;
+	/* 116 inside a 1px border makes the 118px tile. */
+	width: 116px;
+	height: 116px;
+	border-radius: 0;
+	background: var(--accent);
+	color: var(--muted-foreground);
+}
+.attachment-tile-box img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.attachment-tile .attachment-remove {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	opacity: 0;
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--background) 85%, transparent);
+	transition: opacity 120ms ease;
+}
+.attachment-tile:hover .attachment-remove,
+.attachment-tile:focus-within .attachment-remove {
+	opacity: 1;
+}
+@keyframes attachment-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes attachment-arrive {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .attachment-item,
+	:root:not([data-motion="full"]) .attachment-card-pending svg {
+		animation: none;
+	}
+}

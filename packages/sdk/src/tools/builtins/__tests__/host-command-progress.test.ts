@@ -1,0 +1,197 @@
+import { EventEmitter } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+
+import { removeTempDir } from '../../../__fixtures__/temp-dir.js'
+
+import type { ToolContext } from '../../../types/tool/index.js'
+import { BashTool } from '../bash.js'
+
+const { startSpawn, stopTree } = vi.hoisted(() => ({ startSpawn: vi.fn(), stopTree: vi.fn() }))
+
+vi.mock('node:child_process', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('node:child_process')>()
+	return {
+		...actual,
+		spawn: startSpawn,
+	}
+})
+
+vi.mock('../../../process/kill-tree.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../../process/kill-tree.js')>()),
+	killTree: stopTree,
+}))
+
+afterEach(() => {
+	startSpawn.mockReset()
+	stopTree.mockReset()
+	vi.unstubAllEnvs()
+	vi.useRealTimers()
+})
+
+/** Keep the child pending until the test has inspected its live feedback. */
+function command() {
+	const stdout = new PassThrough()
+	const stderr = new PassThrough()
+	const child = Object.assign(new EventEmitter(), { stdout, stderr })
+	startSpawn.mockReturnValue(child)
+	return {
+		stdout,
+		stderr,
+		finish: (code: number | null = 0, signal: string | null = null) => {
+			stdout.end()
+			stderr.end()
+			child.emit('close', code, signal)
+		},
+	}
+}
+
+// Where a stream that outgrows its in-memory limit is kept; removed after the file's tests.
+const spillDirectory = mkdtempSync(join(tmpdir(), 'namzu-progress-spill-'))
+afterAll(() => removeTempDir(spillDirectory))
+
+function context(report: ToolContext['report']): ToolContext {
+	return {
+		workingDirectory: '/workspace',
+		report,
+		toolOutputDirectory: spillDirectory,
+	} as ToolContext
+}
+
+describe('a foreground command on the host', () => {
+	it('reports both streams before completion and keeps fragmented lines separate', async () => {
+		const child = command()
+		const report = vi.fn()
+		const pending = BashTool.execute({ command: 'build', timeout: 1000 }, context(report))
+		try {
+			child.stdout.write('compil')
+			child.stderr.write('warning: unused import\n')
+			child.stdout.write('ing module one\n')
+
+			expect(report.mock.calls.map(([message]) => message)).toEqual([
+				'compil',
+				'warning: unused import',
+				'compiling module one',
+			])
+		} finally {
+			child.finish()
+		}
+		const result = await pending
+		// One ordered stream: the text is in the order the chunks arrived, with no labels.
+		expect(result.output).toBe('compilwarning: unused import\ning module one\n')
+		const count = report.mock.calls.length
+		child.stdout.emit('data', Buffer.from('late output'))
+		expect(report).toHaveBeenCalledTimes(count)
+	})
+
+	it('bounds newline-free output and decodes UTF-8 split across chunks', async () => {
+		const child = command()
+		const report = vi.fn()
+		const pending = BashTool.execute({ command: 'build', timeout: 1000 }, context(report))
+		try {
+			child.stdout.write('x'.repeat(100_000))
+			expect(report).toHaveBeenCalled()
+			expect(report.mock.lastCall?.[0].length).toBeLessThanOrEqual(160)
+			child.stdout.write('\n')
+			const unicode = Buffer.from('completed 😀')
+			child.stdout.write(unicode.subarray(0, unicode.length - 2))
+			child.stdout.write(unicode.subarray(unicode.length - 2))
+			// One line feed so far; the line being written is not counted until it ends.
+			expect(report).toHaveBeenLastCalledWith(
+				'completed 😀',
+				undefined,
+				expect.objectContaining({ outputLines: 1 }),
+			)
+			expect(report.mock.calls.every(([message]) => !message.includes('�'))).toBe(true)
+		} finally {
+			child.finish()
+		}
+		expect((await pending).output).toBe(`${'x'.repeat(100_000)}\ncompleted 😀`)
+	})
+
+	it('does not turn a failed progress observer into a command failure', async () => {
+		const child = command()
+		const pending = BashTool.execute(
+			{ command: 'build', timeout: 1000 },
+			context(() => {
+				throw new Error('display closed')
+			}),
+		)
+		try {
+			expect(() => child.stdout.write('still working\n')).not.toThrow()
+		} finally {
+			child.finish()
+		}
+		expect((await pending).success).toBe(true)
+	})
+
+	it('keeps the per-stream output cap as a failure instead of silently truncating success', async () => {
+		vi.stubEnv('NAMZU_BASH_MAX_BUFFER_BYTES', '8')
+		// Past the in-memory limit the stream goes into a file; this is the far-off stop.
+		vi.stubEnv('NAMZU_BASH_MAX_OUTPUT_FILE_BYTES', '9')
+		vi.resetModules()
+		const { BashTool: boundedBash } = await import('../bash.js')
+		// A fresh module graph has not run the runtime file check yet; the shell tool would wait for it.
+		await (await import('../../../runtime/python-state.js')).startPythonRuntimeCheck()
+		const child = command()
+		const pending = boundedBash.execute({ command: 'build', timeout: 1000 }, context(undefined))
+		child.stdout.write('0123456789')
+		child.stderr.write('failure')
+		child.finish(null, 'SIGTERM')
+		const result = await pending
+		expect(result.success).toBe(false)
+		expect(result.error).toContain('stdout output file limit exceeded')
+		expect(result.output).toContain('012345678')
+		expect(result.output).toContain('The command printed more than 9 bytes and was stopped')
+		expect(result.output).not.toContain('0123456789')
+		expect(result.data).toMatchObject({ timedOut: false })
+		expect(stopTree.mock.calls.map(([, signal]) => signal)).toEqual(['SIGTERM', 'SIGKILL'])
+	})
+
+	it('keeps only complete UTF-8 characters at an output limit', async () => {
+		vi.stubEnv('NAMZU_BASH_MAX_BUFFER_BYTES', '8')
+		vi.resetModules()
+		const { BashTool: boundedBash } = await import('../bash.js')
+		// A fresh module graph has not run the runtime file check yet; the shell tool would wait for it.
+		await (await import('../../../runtime/python-state.js')).startPythonRuntimeCheck()
+		const child = command()
+		const pending = boundedBash.execute({ command: 'build', timeout: 1000 }, context(undefined))
+		child.stdout.write('123456😀')
+		child.finish(null, 'SIGTERM')
+		const result = await pending
+		expect(result.success).toBe(false)
+		expect(result.output).toContain('123456')
+		expect(result.output).not.toContain('�')
+		expect(result.output).not.toContain('😀')
+	})
+
+	it('reports clipping during timeout grace without replacing the timeout cause', async () => {
+		vi.stubEnv('NAMZU_BASH_MAX_BUFFER_BYTES', '8')
+		vi.resetModules()
+		const { BashTool: boundedBash } = await import('../bash.js')
+		// A fresh module graph has not run the runtime file check yet; the shell tool would wait for it.
+		await (await import('../../../runtime/python-state.js')).startPythonRuntimeCheck()
+		vi.useFakeTimers()
+		const child = command()
+		const pending = boundedBash.execute({ command: 'build', timeout: 1000 }, context(undefined))
+		child.stdout.write('before')
+		await vi.advanceTimersByTimeAsync(1000)
+		child.stdout.write(' and after the deadline')
+		child.stderr.write('cleanup error')
+		child.finish(null, 'SIGTERM')
+		const result = await pending
+		expect(result.success).toBe(false)
+		expect(result.error).toContain('timed out after 1000ms')
+		expect(result.data).toMatchObject({
+			timedOut: true,
+			stdoutTruncated: true,
+		})
+		// One stream: both pipes fill the same 8-byte capture.
+		expect(result.output).toContain('before a')
+		expect(result.output).toContain('stdout was truncated')
+		expect(stopTree.mock.calls.map(([, signal]) => signal)).toEqual(['SIGTERM', 'SIGKILL'])
+	})
+})

@@ -1,0 +1,101 @@
+# Windows installer for Namzu Desktop. Run through scripts/stage-installer.mjs, which
+# assembles the flat project this file describes.
+appId: ai.namzu.desktop
+productName: Namzu
+copyright: Namzu Contributors
+artifactName: Namzu-Setup-${version}.${ext}
+directories:
+  output: out
+  # build/icon.ico and build/icon.png come from scripts/generate-icon.mjs.
+  buildResources: build
+# Identity: electron-builder writes the NSIS install folder from productName and Electron derives
+# app.getPath('userData') from the same name, so an installed build uses %APPDATA%\Namzu exactly
+# like the development app does. Do not rename productName without migrating that folder.
+# A signed extension or brand pack (.nzx) opens with Namzu: the installer registers the type on Windows and
+# writes the document type into the macOS Info.plist. The path arrives in the arguments (Windows, Linux) or
+# the open-file event (macOS); src/main/extension-file-open.ts takes it.
+fileAssociations:
+  - ext: nzx
+    name: Namzu extension
+    description: Namzu extension or brand pack
+    role: Viewer
+asar: true
+# The speech engine is a native addon plus the DLLs beside it, and a worker thread cannot be started
+# from inside the archive, so the worker script and both packages are unpacked next to it.
+asarUnpack:
+  - dist/main/local-listening-worker.mjs
+  - node_modules/sherpa-onnx-node/**
+  - node_modules/sherpa-onnx-win-x64/**
+files:
+  - package.json
+  - dist/**
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/*.d.cts'
+  - '!**/*.test.*'
+  - '!dist/dev/**'
+  - '!dist/viewer/**'
+# node_modules cannot travel through extraResources; this hook adds the CLI's and the pinned npm's (toolchain/npm/node_modules).
+afterPack: installer-after-pack.cjs
+extraResources:
+  - from: extra/cli
+    to: cli
+  # The document runtime: CPython 3.12 with the document libraries (scripts/runtime/build-python-runtime.mjs).
+  # Local speech builds its environment on the same interpreter.
+  - from: extra/runtime/python
+    to: runtime/python
+  # node, npm and npx shims, a pinned npm and (Windows) a portable Git, so no tool is installed by hand.
+  - from: extra/toolchain
+    to: toolchain
+  # namzu-native.exe, the Windows helper computer use reads and drives the desktop through (crates/namzu-native).
+  # The app tells the engine its path in NAMZU_NATIVE_HELPER.
+  - from: extra/native
+    to: native
+  # cua-driver.exe, the pinned computer use driver (stage-cua-driver.mjs), so computer use needs no download.
+  - from: extra/computer-use
+    to: computer-use
+  # The Pal computer image archive and manifest. The archive is already compressed.
+  - from: extra/pal-computer
+    to: pal-computer
+  # namzu-updater.exe, the Windows helper that swaps a staged update into place (crates/namzu-updater).
+  # Outside the app archive: it is copied to the temp folder and run from there.
+  - from: extra/updater
+    to: updater
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+  # Unsigned for now: no publisherName, so the installer shows SmartScreen's
+  # "unknown publisher" warning and the updater checks sha512 integrity only.
+  signAndEditExecutable: true
+nsis:
+  # Installs made before the app id changed carry the GUID electron-builder derived from the old id
+  # (a version 5 UUID of that id in its fixed namespace). Pinning it makes the new installer upgrade them
+  # in place: same uninstall entry, same install folder, same shortcuts. scripts/__tests__/app-identity.test.mjs
+  # recomputes it. Never change this value.
+  guid: 9f0d99c8-e996-53e0-a91c-e05e7054eb17
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Namzu
+  uninstallDisplayName: Namzu
+  runAfterFinish: true
+  # Ends helpers of the old copy before files are replaced and words a failed removal plainly.
+  include: build/installer.nsh
+# The update feed baked into resources/app-update.yml: a rolling GitHub release named
+# desktop-latest, read through the generic provider because the repository's own "latest"
+# release belongs to the npm packages. Always build with --publish never (the generic provider
+# cannot upload); .github/workflows/desktop-release.yml uploads the files with gh.
+# GitHub's asset host does not answer multi-range requests, so differential downloads use one range.
+publish:
+  provider: generic
+  url: https://github.com/bahadirarda/namzu/releases/download/desktop-latest/
+  useMultipleRangeRequest: false

@@ -1,0 +1,6 @@
+{
+  "keyId": "dev-publisher-1",
+  "algorithm": "ed25519",
+  "publicKey": "TyoVe9hf9hnrWCx4VokS7XK627RF3PHC7EzW7rmOkA4=",
+  "purpose": "DEV ONLY: tests; a release build never trusts it"
+}

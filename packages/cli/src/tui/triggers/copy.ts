@@ -1,0 +1,223 @@
+/**
+ * The words the tag row says, at every width.
+ *
+ * Meaning is carried by words, never by a glyph (a
+ * detected keyword by highlighting it in the input and a plain notice, with no
+ * symbol): an armed trigger says what it does, and any other state is a word
+ * or a mark — `?` for a suggestion, `(off)` for one dropped with Alt+W,
+ * `unavailable …` for one that cannot apply. The row is sentence case. One row
+ * at every width; the text shortens by steps before it is cut.
+ */
+
+import type { Detection, TriggerHit } from './detect.js'
+import type { TriggerId } from './registry.js'
+
+/** A trigger's name starting a row: `save as skill` reads `Save as skill`. */
+function cap(label: string): string {
+	return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+export interface TagCopyContext {
+	/** Columns the row may use. */
+	readonly columns: number
+	/** A turn is running, so Enter steers into it. */
+	readonly turnActive: boolean
+	/** The model's highest published effort level, when it publishes a menu (max effort). */
+	readonly highestEffort: string | undefined
+	/** No paste chips and no attachments: a trigger-only message may run its command. */
+	readonly standaloneAllowed: boolean
+}
+
+/** Turn-scoped triggers apply only to a new turn: Enter mid-turn steers without them. */
+const TURN_SCOPED: ReadonlySet<TriggerId> = new Set([
+	'hypermode',
+	'workflow',
+	'schedule',
+	'max-effort',
+])
+
+export function tagRow(detection: Detection, context: TagCopyContext): string | null {
+	if (detection.paused) return fit('Triggers paused: draft too long', context.columns)
+	const hits = detection.hits
+	if (hits.length === 0) return null
+	const [only] = hits
+	if (hits.length === 1 && only) return fit(single(only, detection, context), context.columns)
+	return fit(several(hits, context), context.columns)
+}
+
+function single(hit: TriggerHit, detection: Detection, context: TagCopyContext): string {
+	const { columns } = context
+	switch (hit.state) {
+		case 'suggested':
+			if (hit.id === 'schedule' && columns >= 80)
+				return 'Schedule? · alt+w: the agent proposes a job; you confirm it on screen'
+			return columns >= 40 ? `${cap(hit.label)}? · alt+w arms` : `${cap(hit.label)}?`
+		case 'dropped':
+			if (columns >= 60) return `${cap(hit.label)} (off) · alt+w restores`
+			return `${cap(hit.label)} (off)`
+		case 'unavailable':
+			return `${cap(hit.label)} · ${hit.reason ?? 'unavailable'}`
+		case 'armed':
+			return armed(hit, detection, context)
+	}
+}
+
+function armed(hit: TriggerHit, detection: Detection, context: TagCopyContext): string {
+	const { columns, turnActive } = context
+	const label = `${cap(hit.label)}`
+	if (columns < 40) return label
+	const effort =
+		hit.id === 'max-effort' && context.highestEffort ? `effort ${context.highestEffort}` : undefined
+	const detail = ((): { full: string; short: string; tiny?: string } => {
+		if (turnActive && TURN_SCOPED.has(hit.id))
+			return {
+				full: 'enter steers without it · tab: new message with it',
+				short: 'tab: new message with it',
+			}
+		switch (hit.id) {
+			case 'hypermode':
+				if (detection.onlyTriggers)
+					return {
+						full: 'type the task in the same message',
+						short: 'add the task',
+					}
+				return {
+					full: 'workflows requested for this reply',
+					short: 'this reply: workflows',
+					tiny: 'workflows',
+				}
+			case 'workflow':
+				if (detection.onlyTriggers)
+					return {
+						full: 'type the task in the same message',
+						short: 'add the task',
+					}
+				return {
+					full: 'this turn, opts into the workflow tool',
+					short: 'this turn, opts into the tool',
+				}
+			case 'save-skill':
+				if (detection.onlyTriggers && context.standaloneAllowed)
+					return turnActive
+						? {
+								full: 'runs /skills save after the running reply',
+								short: 'runs /skills save',
+							}
+						: { full: 'runs /skills save', short: 'runs /skills save' }
+				if (turnActive)
+					return {
+						full: 'enter: after the running reply · tab: after the next',
+						short: 'after the running reply',
+					}
+				return {
+					full: 'after this reply, if it did work; you confirm the file',
+					short: 'after this reply',
+				}
+			case 'schedule':
+				return {
+					full: 'the agent proposes a job; you confirm it on screen',
+					short: 'the agent proposes a job',
+				}
+			case 'max-effort':
+				return {
+					full: `this reply: ${effort ?? 'effort as is'}`,
+					short: `this reply${effort ? `, ${effort}` : ''}`,
+					...(effort ? { tiny: effort } : {}),
+				}
+		}
+	})()
+	if (columns >= 80) return `${label} · ${detail.full} · alt+w drop`
+	if (columns >= 60) return `${label} · ${detail.short} · alt+w`
+	return detail.tiny ? `${label} · ${detail.tiny} · alt+w` : `${label} · alt+w`
+}
+
+function several(hits: readonly TriggerHit[], context: TagCopyContext): string {
+	const { columns } = context
+	const armedCount = hits.filter((hit) => hit.state === 'armed').length
+	const offCount = hits.filter((hit) => hit.state === 'dropped').length
+	const key = armedCount > 0 ? 'alt+w drop' : offCount > 0 ? 'alt+w restores' : 'alt+w arms'
+	if (columns < 60) {
+		const counts = [
+			armedCount > 0 ? `${armedCount} armed` : undefined,
+			offCount > 0 ? `${offCount} off` : undefined,
+			hits.length - armedCount - offCount > 0
+				? `${hits.length - armedCount - offCount} more?`
+				: undefined,
+		]
+			.filter(Boolean)
+			.join(' · ')
+		return columns >= 40 ? `${cap(counts)} · alt+w` : cap(counts)
+	}
+	const parts = hits.map((hit, index) => {
+		const name = index === 0 ? cap(hit.label) : hit.label
+		switch (hit.state) {
+			case 'armed':
+				return hit.id === 'hypermode' ? `${name} (workflows)` : name
+			case 'suggested':
+				return `${name}?`
+			case 'dropped':
+				return `${name} (off)`
+			case 'unavailable':
+				return `${name} (unavailable)`
+		}
+	})
+	return `${parts.join(' · ')} · ${columns >= 80 ? key : 'alt+w'}`
+}
+
+/** Cut to `columns` with an ellipsis; the row is always one line. */
+function fit(text: string, columns: number): string {
+	const cells = [...text]
+	if (cells.length <= columns) return text
+	return `${cells.slice(0, Math.max(0, columns - 1)).join('')}…`
+}
+
+/**
+ * The line under the operator's row in the transcript, naming what the
+ * message carried in a sentence: `Hypermode is on for this reply: Namzu may
+ * use workflows.` Undefined when nothing applies.
+ */
+export function transcriptTagLine(
+	ids: readonly TriggerId[],
+	context: {
+		/** The effort the turn was pinned to, when a trigger pinned one. */
+		readonly effort: string | undefined
+		readonly steered: boolean
+	},
+): string | undefined {
+	const effort = context.effort ? ` (effort ${context.effort})` : ''
+	const parts = ids.flatMap((id) => {
+		switch (id) {
+			case 'hypermode':
+				return context.steered ? [] : ['Hypermode is on for this reply: Namzu may use workflows.']
+			case 'workflow':
+				return context.steered ? [] : ['Workflow is on for this reply.']
+			case 'save-skill':
+				return [
+					`Namzu will offer to save a skill after ${context.steered ? 'the running reply' : 'this reply'}.`,
+				]
+			case 'schedule':
+				return context.steered ? [] : ['Namzu will propose a scheduled job for you to confirm.']
+			case 'max-effort':
+				return context.steered ? [] : [`Maximum effort is on for this reply${effort}.`]
+		}
+	})
+	return parts.length > 0 ? parts.join(' ') : undefined
+}
+
+/** A trigger's label starting a sentence: `save as skill` reads `Save as skill`. */
+function sentenceCase(label: string): string {
+	return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/**
+ * The row for triggers that were armed but did not apply, and why:
+ * `Hypermode was not applied: the message has no task.`
+ */
+export function notAppliedLine(labels: readonly string[], reason: string): string {
+	const named = labels.map((label, index) => (index === 0 ? sentenceCase(label) : label)).join(', ')
+	return `${named} ${labels.length === 1 ? 'was' : 'were'} not applied: ${reason.replace(/\.$/u, '')}.`
+}
+
+/** What Enter does with a message that arrives while a reply runs. */
+export const STEERED_NOT_APPLIED_REASON =
+	'Enter sent this message into the running reply. Press Tab to queue it as a new message instead'

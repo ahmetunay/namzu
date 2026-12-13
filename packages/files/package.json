@@ -1,0 +1,68 @@
+{
+	"name": "@namzu/files",
+	"version": "1.1.5",
+	"description": "Provider-agnostic file registry contracts for Namzu runtimes.",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./inmem": {
+			"types": "./dist/inmem/index.d.ts",
+			"import": "./dist/inmem/index.js"
+		},
+		"./local": {
+			"types": "./dist/local/index.d.ts",
+			"import": "./dist/local/index.js"
+		},
+		"./azure-blob": {
+			"types": "./dist/azure-blob/index.d.ts",
+			"import": "./dist/azure-blob/index.js"
+		},
+		"./http": {
+			"types": "./dist/http/index.d.ts",
+			"import": "./dist/http/index.js"
+		}
+	},
+	"files": [
+		"dist",
+		"LICENSE.md",
+		"!dist/**/*.test.*",
+		"!dist/**/*.proc-test.*",
+		"!dist/**/__tests__",
+		"!dist/**/__fixtures__",
+		"!dist/**/test-setup.*"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"test": "vitest run --passWithNoTests",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check src/"
+	},
+	"sideEffects": false,
+	"license": "FSL-1.1-MIT",
+	"engines": {
+		"node": ">=20.0.0"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bahadirarda/namzu.git",
+		"directory": "packages/files"
+	},
+	"homepage": "https://github.com/bahadirarda/namzu/tree/main/packages/files#readme",
+	"bugs": {
+		"url": "https://github.com/bahadirarda/namzu/issues"
+	},
+	"dependencies": {
+		"@azure/storage-blob": "^12.27.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^1.9.4",
+		"@types/node": "^22.19.17",
+		"typescript": "^5.5.0",
+		"vitest": "^4.1.11"
+	}
+}

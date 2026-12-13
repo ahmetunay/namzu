@@ -1,0 +1,1409 @@
+import { Dialog } from '@base-ui/react/dialog'
+import { Menu } from '@base-ui/react/menu'
+import { Tabs } from '@base-ui/react/tabs'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import type { DesktopApi, ScheduledRunOpening } from '../shared/protocol.js'
+import type {
+	ScheduleHistoryAnswer,
+	ScheduleJobDetailAnswer,
+	ScheduleJobSummaryAnswer,
+} from '../shared/schedule-protocol.js'
+import { ConfirmRemovalDialog } from './confirm-removal-dialog.js'
+import { MenuPopup } from './customize-parts.js'
+import {
+	CalendarIcon,
+	ChevronDownIcon,
+	CircleCheckIcon,
+	ClockIcon,
+	FilterIcon,
+	LightbulbIcon,
+	ListChecksIcon,
+	MailIcon,
+	PencilIcon,
+	PlayIcon,
+	RadarIcon,
+	SearchIcon,
+	SortIcon,
+	SunriseIcon,
+	TimerIcon,
+	TrashIcon,
+	TriangleAlertIcon,
+	XIcon,
+} from './icons.js'
+import { notify } from './notify.js'
+import { plainErrorText } from './plain-error.js'
+import {
+	type Chip,
+	FREQUENCIES,
+	type Frequency,
+	SCHEDULE_FILTERS,
+	SCHEDULE_SORTS,
+	SCHEDULE_TEMPLATES,
+	type ScheduleFilter,
+	type ScheduleSort,
+	type ScheduleTemplate,
+	WEEKDAYS,
+	controlsFor,
+	createProblem,
+	cronFor,
+	detailRows,
+	extraChips,
+	historyRow,
+	listView,
+	metaLines,
+	runButtonLabel,
+	runFacts,
+	runStatus,
+	scheduleParts,
+	sentence,
+	slugName,
+	statusChip,
+} from './schedule-model.js'
+import {
+	ALL_PROJECTS_LABEL,
+	NO_PROJECT_LABEL,
+	type ProjectScope,
+	jobsInScope,
+	runOpeningNotice,
+	scopeLabel,
+	validScope,
+} from './schedule-project.js'
+import {
+	type ConfirmReview,
+	confirmScheduleJob,
+	createScheduleJob,
+	reviewScheduleConfirm,
+	runScheduleAction,
+	useSchedule,
+} from './schedule-store.js'
+import './schedule-page.css'
+
+type Bridge = Pick<
+	DesktopApi,
+	| 'scheduleJobs'
+	| 'scheduleJob'
+	| 'scheduleHistory'
+	| 'scheduleService'
+	| 'scheduleAction'
+	| 'scheduleServiceSet'
+	| 'scheduleCreate'
+	| 'scheduleConfirmReview'
+	| 'scheduleConfirm'
+	| 'pickFolder'
+> &
+	Partial<Pick<DesktopApi, 'providers'>>
+
+const TEMPLATE_ICONS = {
+	sunrise: SunriseIcon,
+	mail: MailIcon,
+	calendar: CalendarIcon,
+	checks: ListChecksIcon,
+	lightbulb: LightbulbIcon,
+	radar: RadarIcon,
+} as const
+
+/** A folder the form can offer: a project of this window. */
+export interface ScheduleFolder {
+	path: string
+	name: string
+	/** The project of this folder, used to ask which model services it can use. */
+	projectId?: string
+}
+
+/** Today as `YYYY-MM-DD` on this computer's clock, the day a one-time task starts on. */
+function todayLocal(): string {
+	const now = new Date()
+	const two = (n: number) => String(n).padStart(2, '0')
+	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
+const SAME_MODEL = ''
+
+export function SchedulePage({
+	api,
+	folders = [],
+	defaultFolder,
+	projectId: requestedProject,
+	onProjectHandled,
+	onCreateWithNamzu,
+	onOpenSession,
+	focusName,
+	onFocusHandled,
+}: {
+	api: Bridge
+	/** The projects of this window; the manual form offers them as the task's folder. */
+	folders?: readonly ScheduleFolder[]
+	/** The folder the form starts on (the open project), when there is one. */
+	defaultFolder?: string
+	/** A project whose tasks the page starts on, when something asked for them (a project's Schedules). */
+	projectId?: string
+	/** Called once the page has taken `projectId`, so a later visit starts on every project. */
+	onProjectHandled?: () => void
+	/** A task to open as soon as the list has it (the "created" card's link). */
+	focusName?: string
+	onFocusHandled?: () => void
+	/** Starts a conversation with the request already in the box, unsent. */
+	onCreateWithNamzu: (request?: string) => void
+	/** Opens a run's conversation; false when it is not one this window can open. */
+	onOpenSession: (sessionId: string, folder: string | undefined) => Promise<ScheduledRunOpening>
+}) {
+	const schedule = useSchedule(api, true)
+	const [openId, setOpenId] = useState<string>()
+	const [tab, setTab] = useState<'yours' | 'templates'>('yours')
+	const [query, setQuery] = useState('')
+	const [searching, setSearching] = useState(false)
+	const [filter, setFilter] = useState<ScheduleFilter>('all')
+	const [sort, setSort] = useState<ScheduleSort>('next-run')
+	const projectRefs = useMemo(
+		() =>
+			folders.flatMap((item) =>
+				item.projectId ? [{ id: item.projectId, path: item.path, name: item.name }] : [],
+			),
+		[folders],
+	)
+	const [scope, setScope] = useState<ProjectScope>(() =>
+		requestedProject ? { projectId: requestedProject } : 'all',
+	)
+	useEffect(() => {
+		if (!requestedProject) return
+		setScope({ projectId: requestedProject })
+		onProjectHandled?.()
+	}, [requestedProject, onProjectHandled])
+	const activeScope = validScope(scope, projectRefs)
+	const scopedProject =
+		typeof activeScope === 'object'
+			? projectRefs.find((item) => item.id === activeScope.projectId)
+			: undefined
+	const [showCompleted, setShowCompleted] = useState(false)
+	const [confirming, setConfirming] = useState<ScheduleJobSummaryAnswer>()
+	const [creating, setCreating] = useState(false)
+	// A task just made by the form: its confirmation opens as soon as the list has it.
+	const [justCreated, setJustCreated] = useState<string>()
+	const [removing, setRemoving] = useState<ScheduleJobSummaryAnswer>()
+	const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+	const returnTo = useRef<HTMLElement | null>(null)
+	const now = new Date()
+
+	const jobs = schedule.jobs?.jobs ?? []
+	const open = jobs.find((job) => job.id === openId)
+	useEffect(() => {
+		if (!focusName || !schedule.loaded) return
+		const target = jobs.find((job) => job.name === focusName)
+		if (!target) return
+		setOpenId(target.id)
+		onFocusHandled?.()
+	}, [focusName, jobs, schedule.loaded, onFocusHandled])
+	useEffect(() => {
+		if (!justCreated) return
+		const made = jobs.find((job) => job.id === justCreated)
+		if (!made) return
+		setJustCreated(undefined)
+		setConfirming(made)
+	}, [justCreated, jobs])
+	// A job that was deleted (here or in a terminal) while its page was open: back to the list.
+	useEffect(() => {
+		if (openId && schedule.loaded && schedule.jobs && !open) setOpenId(undefined)
+	}, [openId, open, schedule.loaded, schedule.jobs])
+
+	const act = async (
+		job: ScheduleJobSummaryAnswer,
+		action: 'pause' | 'resume' | 'run',
+		done: string,
+	) => {
+		setBusy((all) => new Set(all).add(job.id))
+		const result = await runScheduleAction(api, action, job.id)
+		setBusy((all) => {
+			const next = new Set(all)
+			next.delete(job.id)
+			return next
+		})
+		notify(result.ok ? done : result.message, { tone: result.ok ? 'success' : 'warning' })
+	}
+	const rememberFocus = () => {
+		returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+	}
+	const useTemplate = (t: ScheduleTemplate) =>
+		onCreateWithNamzu(
+			`Set up a scheduled task from the “${t.title}” template. It should run ${t.when.charAt(0).toLowerCase()}${t.when.slice(1)} (${t.cron}) and do this: ${t.prompt} Ask me which folder it works in and anything else that is missing, then set it up so I can confirm it.`,
+		)
+	const edit = (job: ScheduleJobSummaryAnswer) =>
+		onCreateWithNamzu(
+			`I want to change the scheduled task “${job.name}”. Ask me what should change (its instructions, when it runs or anything else), then update it so I can confirm it again.`,
+		)
+	const review = (job: ScheduleJobSummaryAnswer) => {
+		rememberFocus()
+		setConfirming(job)
+	}
+	const openRun = async (sessionId: string, folder: string | undefined) => {
+		const opening = await onOpenSession(sessionId, folder).catch(() => undefined)
+		const said = runOpeningNotice(opening)
+		if (said) notify(said, { tone: 'warning' })
+	}
+
+	const scopedJobs = jobsInScope(jobs, projectRefs, activeScope)
+	const view = listView(scopedJobs, { query, filter, sort, showCompleted })
+
+	return (
+		<main className="schedule-page" aria-label="Scheduled tasks" data-schedule-page>
+			<div className="schedule-content" data-schedule-content>
+				{open ? (
+					<DetailPage
+						api={api}
+						job={open}
+						now={now}
+						busy={busy.has(open.id)}
+						onBack={() => setOpenId(undefined)}
+						onToggle={(job) => {
+							const c = controlsFor(job)
+							if (c.toggle.action)
+								void act(
+									job,
+									c.toggle.action,
+									c.toggle.action === 'pause' ? `${job.name} paused.` : `${job.name} resumed.`,
+								)
+						}}
+						onRun={(job) =>
+							void act(
+								job,
+								'run',
+								`${job.name} is queued; it starts as soon as the schedule service picks it up.`,
+							)
+						}
+						onEdit={edit}
+						onReview={review}
+						onDelete={setRemoving}
+						onOpenSession={openRun}
+					/>
+				) : (
+					<>
+						<h1 className="schedule-title">Scheduled tasks</h1>
+						<div className="schedule-controls" data-audit-row>
+							<Tabs.Root
+								value={tab}
+								onValueChange={(value) => setTab(value as 'yours' | 'templates')}
+							>
+								<Tabs.List className="schedule-tabs" aria-label="Scheduled task views">
+									<Tabs.Tab value="yours" className="schedule-tab">
+										Yours
+									</Tabs.Tab>
+									<Tabs.Tab value="templates" className="schedule-tab">
+										Templates
+									</Tabs.Tab>
+								</Tabs.List>
+							</Tabs.Root>
+							<div className="schedule-tools" data-audit-row>
+								{projectRefs.length > 0 && (
+									<Menu.Root>
+										<Menu.Trigger
+											className="schedule-project-filter"
+											aria-label={`Project: ${scopeLabel(activeScope, projectRefs)}`}
+											data-active={activeScope !== 'all' || undefined}
+										>
+											<span className="schedule-project-filter-name">
+												{scopeLabel(activeScope, projectRefs)}
+											</span>
+											<ChevronDownIcon aria-hidden="true" />
+										</Menu.Trigger>
+										<MenuPopup
+											label="Project"
+											items={[
+												{
+													label: ALL_PROJECTS_LABEL,
+													checked: activeScope === 'all',
+													onSelect: () => setScope('all'),
+												},
+												...projectRefs.map((item) => ({
+													label: item.name,
+													checked:
+														typeof activeScope === 'object' && activeScope.projectId === item.id,
+													onSelect: () => setScope({ projectId: item.id }),
+												})),
+												{
+													label: NO_PROJECT_LABEL,
+													checked: activeScope === 'none',
+													onSelect: () => setScope('none'),
+												},
+											]}
+										/>
+									</Menu.Root>
+								)}
+								{searching ? (
+									<div className="customize-search schedule-search">
+										<SearchIcon aria-hidden="true" />
+										<input
+											type="search"
+											aria-label="Search scheduled tasks"
+											placeholder="Search"
+											value={query}
+											// biome-ignore lint/a11y/noAutofocus: the person just pressed the search button
+											autoFocus
+											onChange={(event) => setQuery(event.target.value)}
+											onKeyDown={(event) => {
+												if (event.key === 'Escape') {
+													setQuery('')
+													setSearching(false)
+												}
+											}}
+										/>
+										<button
+											type="button"
+											className="customize-search-clear"
+											aria-label="Close search"
+											onClick={() => {
+												setQuery('')
+												setSearching(false)
+											}}
+										>
+											<XIcon />
+										</button>
+									</div>
+								) : (
+									<button
+										type="button"
+										className="schedule-icon-button"
+										aria-label="Search scheduled tasks"
+										onClick={() => setSearching(true)}
+									>
+										<SearchIcon />
+									</button>
+								)}
+								<Menu.Root>
+									<Menu.Trigger
+										className="schedule-icon-button"
+										aria-label="Filter scheduled tasks"
+										data-active={filter !== 'all' || undefined}
+									>
+										<FilterIcon />
+									</Menu.Trigger>
+									<MenuPopup
+										label="Filter"
+										items={SCHEDULE_FILTERS.map((item) => ({
+											label: item.label,
+											checked: filter === item.id,
+											onSelect: () => setFilter(item.id),
+										}))}
+									/>
+								</Menu.Root>
+								<Menu.Root>
+									<Menu.Trigger className="schedule-icon-button" aria-label="Sort scheduled tasks">
+										<SortIcon />
+									</Menu.Trigger>
+									<MenuPopup
+										label="Sort"
+										items={SCHEDULE_SORTS.map((item) => ({
+											label: item.label,
+											checked: sort === item.id,
+											onSelect: () => setSort(item.id),
+										}))}
+									/>
+								</Menu.Root>
+								<Menu.Root>
+									<Menu.Trigger className="customize-add schedule-new">
+										New task
+										<ChevronDownIcon aria-hidden="true" />
+									</Menu.Trigger>
+									<MenuPopup
+										label="New task"
+										items={[
+											{
+												label: 'Create with Namzu',
+												onSelect: () =>
+													onCreateWithNamzu(
+														scopedProject
+															? `Set up a scheduled task that works in the folder ${scopedProject.path}. Ask me what it should do and when it should run, then set it up so I can confirm it.`
+															: undefined,
+													),
+											},
+											{ label: 'Set up manually', onSelect: () => setCreating(true) },
+										]}
+									/>
+								</Menu.Root>
+							</div>
+						</div>
+						{schedule.error && (
+							<p className="schedule-problem" role="alert">
+								<TriangleAlertIcon aria-hidden="true" />
+								{schedule.error}
+							</p>
+						)}
+						{schedule.jobs?.problems.map((problem) => (
+							<p
+								className="schedule-problem"
+								key={`${problem.id ?? ''}${problem.message}${problem.name ?? ''}`}
+							>
+								<TriangleAlertIcon aria-hidden="true" />
+								{problem.name ? `${problem.name}: ` : ''}
+								{problem.message}
+							</p>
+						))}
+						{tab === 'templates' ? (
+							<TemplateList onUse={useTemplate} />
+						) : !schedule.loaded ? (
+							<p className="schedule-quiet">Reading your scheduled tasks…</p>
+						) : jobs.length === 0 ? (
+							<Empty onCreate={() => setCreating(true)} onUse={useTemplate} />
+						) : scopedJobs.length === 0 ? (
+							<div className="schedule-empty" data-schedule-scope-empty>
+								<TimerIcon className="schedule-stopwatch" aria-hidden="true" />
+								<p>
+									{scopedProject
+										? 'No scheduled tasks in this project'
+										: 'No scheduled tasks without a project'}
+								</p>
+								{scopedProject && (
+									<button
+										type="button"
+										className="schedule-secondary"
+										onClick={() => setCreating(true)}
+									>
+										New scheduled task
+									</button>
+								)}
+							</div>
+						) : view.rows.length === 0 && view.hidden === 0 ? (
+							<p className="schedule-quiet">No task matches.</p>
+						) : (
+							<>
+								<ul className="schedule-cards">
+									{view.rows.map((job) => (
+										<Card
+											key={job.id}
+											job={job}
+											now={now}
+											busy={busy.has(job.id)}
+											onOpen={() => setOpenId(job.id)}
+											onToggle={() => {
+												const c = controlsFor(job)
+												if (c.toggle.action)
+													void act(
+														job,
+														c.toggle.action,
+														c.toggle.action === 'pause'
+															? `${job.name} paused.`
+															: `${job.name} resumed.`,
+													)
+											}}
+											onRun={() =>
+												void act(
+													job,
+													'run',
+													`${job.name} is queued; it starts as soon as the schedule service picks it up.`,
+												)
+											}
+											onEdit={() => edit(job)}
+											onDelete={() => {
+												returnTo.current =
+													document.activeElement instanceof HTMLElement
+														? document.activeElement
+														: null
+												setRemoving(job)
+											}}
+										/>
+									))}
+								</ul>
+								{(view.hidden > 0 || showCompleted) && (
+									<p className="schedule-foot-note">
+										{showCompleted
+											? 'Showing completed tasks'
+											: `${view.hidden} completed ${view.hidden === 1 ? 'task' : 'tasks'} hidden`}
+										<span aria-hidden="true"> · </span>
+										<button type="button" onClick={() => setShowCompleted(!showCompleted)}>
+											{showCompleted ? 'Hide completed' : 'Show completed'}
+										</button>
+									</p>
+								)}
+							</>
+						)}
+					</>
+				)}
+			</div>
+			{creating && (
+				<CreateDialog
+					api={api}
+					folders={folders}
+					{...(scopedProject
+						? { defaultFolder: scopedProject.path, lockFolder: true }
+						: defaultFolder
+							? { defaultFolder }
+							: {})}
+					returnFocus={() => returnTo.current}
+					onClose={() => setCreating(false)}
+					onCreated={(id) => {
+						setCreating(false)
+						setJustCreated(id)
+					}}
+				/>
+			)}
+			{confirming && (
+				<ConfirmDialog
+					api={api}
+					job={confirming}
+					returnFocus={() => returnTo.current}
+					onClose={() => setConfirming(undefined)}
+				/>
+			)}
+			{removing && (
+				<ConfirmRemovalDialog
+					title={`Delete “${removing.name}”?`}
+					description="The task stops running and is removed. Its run history stays in Sessions."
+					actionLabel="Delete"
+					pendingLabel="Deleting…"
+					returnFocus={() => returnTo.current}
+					onClose={() => setRemoving(undefined)}
+					onConfirm={async () => {
+						const result = await runScheduleAction(api, 'delete', removing.id)
+						if (!result.ok) throw new Error(result.message)
+						if (openId === removing.id) setOpenId(undefined)
+						notify(`${removing.name} deleted.`, { tone: 'success' })
+					}}
+				/>
+			)}
+		</main>
+	)
+}
+
+export function ChipView({ chip }: { chip: Chip }) {
+	return (
+		<span className="schedule-chip" data-tone={chip.tone} title={chip.title}>
+			{chip.label}
+		</span>
+	)
+}
+
+function Meta({
+	icon,
+	children,
+	tone,
+}: { icon: 'clock' | 'check' | 'alert'; children: ReactNode; tone?: string }) {
+	const Icon = icon === 'clock' ? ClockIcon : icon === 'check' ? CircleCheckIcon : TriangleAlertIcon
+	return (
+		<span className="schedule-meta-item" data-tone={tone}>
+			<Icon aria-hidden="true" />
+			{children}
+		</span>
+	)
+}
+
+function tileTone(job: ScheduleJobSummaryAnswer): string {
+	if (job.activeRun?.status === 'awaiting-approval') return 'warn'
+	if (
+		job.state === 'held' ||
+		(job.state === 'paused' &&
+			(job.pausedBy === 'auto-failure-streak' || job.pausedBy === 'auto-event-rate'))
+	)
+		return 'bad'
+	if (job.state === 'active') return 'good'
+	return 'plain'
+}
+
+export function Switch({
+	on,
+	disabled,
+	label,
+	title,
+	onChange,
+}: { on: boolean; disabled: boolean; label: string; title?: string; onChange: () => void }) {
+	return (
+		<button
+			type="button"
+			role="switch"
+			aria-checked={on}
+			aria-label={label}
+			title={title}
+			disabled={disabled}
+			className="schedule-switch"
+			data-on={on || undefined}
+			onClick={onChange}
+		/>
+	)
+}
+
+function Controls({
+	job,
+	busy,
+	onToggle,
+	onRun,
+	onEdit,
+	onDelete,
+}: {
+	job: ScheduleJobSummaryAnswer
+	busy: boolean
+	onToggle: () => void
+	onRun: () => void
+	onEdit: () => void
+	onDelete: () => void
+}) {
+	const c = controlsFor(job)
+	return (
+		<div className="schedule-controls-cell" data-audit-row>
+			{c.runNow.shown && (
+				<button
+					type="button"
+					className="schedule-run"
+					disabled={c.runNow.disabled || busy}
+					title={c.runNow.why ?? runButtonLabel(job)}
+					aria-label={`Run ${job.name} ${runButtonLabel(job) === 'Run again' ? 'again' : 'now'}`}
+					onClick={onRun}
+				>
+					<PlayIcon aria-hidden="true" />
+					<span className="schedule-run-label">{runButtonLabel(job)}</span>
+				</button>
+			)}
+			<Switch
+				on={c.toggle.on}
+				disabled={c.toggle.disabled || busy}
+				label={c.toggle.on ? `Pause ${job.name}` : `Turn on ${job.name}`}
+				title={c.toggle.why}
+				onChange={onToggle}
+			/>
+			<button
+				type="button"
+				className="schedule-icon-button"
+				aria-label={`Edit ${job.name}`}
+				onClick={onEdit}
+			>
+				<PencilIcon />
+			</button>
+			<button
+				type="button"
+				className="schedule-icon-button"
+				aria-label={`Delete ${job.name}`}
+				disabled={busy}
+				onClick={onDelete}
+			>
+				<TrashIcon />
+			</button>
+		</div>
+	)
+}
+
+function Card({
+	job,
+	now,
+	busy,
+	onOpen,
+	onToggle,
+	onRun,
+	onEdit,
+	onDelete,
+}: {
+	job: ScheduleJobSummaryAnswer
+	now: Date
+	busy: boolean
+	onOpen: () => void
+	onToggle: () => void
+	onRun: () => void
+	onEdit: () => void
+	onDelete: () => void
+}) {
+	const status = statusChip(job)
+	return (
+		<li className="schedule-card" data-state={job.state}>
+			<button
+				type="button"
+				className="schedule-card-main"
+				aria-label={`Open ${job.name}`}
+				onClick={onOpen}
+			>
+				<span className="schedule-tile" data-tone={tileTone(job)} aria-hidden="true">
+					{job.activeRun?.status === 'awaiting-approval' || job.state === 'held' ? (
+						<TriangleAlertIcon />
+					) : (
+						<ClockIcon />
+					)}
+				</span>
+				<span className="schedule-card-copy">
+					<span className="schedule-card-title" data-audit-row>
+						<span className="schedule-card-name">{job.name}</span>
+						<ChipView chip={status} />
+						{extraChips(job).map((chip) => (
+							<ChipView key={chip.label} chip={chip} />
+						))}
+					</span>
+					<span className="schedule-card-line">
+						<span className="schedule-card-when">{scheduleParts(job).when}</span>
+						{scheduleParts(job).where && (
+							<>
+								<span aria-hidden="true"> · </span>
+								<span className="schedule-card-where">{scheduleParts(job).where}</span>
+							</>
+						)}
+					</span>
+					<span className="schedule-card-meta">
+						{metaLines(job, now).map((line) => (
+							<Meta key={line.text} icon={line.icon} {...(line.tone ? { tone: line.tone } : {})}>
+								{line.text}
+							</Meta>
+						))}
+					</span>
+				</span>
+			</button>
+			<Controls
+				job={job}
+				busy={busy}
+				onToggle={onToggle}
+				onRun={onRun}
+				onEdit={onEdit}
+				onDelete={onDelete}
+			/>
+		</li>
+	)
+}
+
+function TemplateList({ onUse }: { onUse: (t: ScheduleTemplate) => void }) {
+	return (
+		<ul className="schedule-templates" aria-label="Templates">
+			{SCHEDULE_TEMPLATES.map((t) => {
+				const Icon = TEMPLATE_ICONS[t.icon]
+				return (
+					<li key={t.id}>
+						<button type="button" className="schedule-template" onClick={() => onUse(t)}>
+							<span className="schedule-tile" aria-hidden="true">
+								<Icon />
+							</span>
+							<span className="schedule-template-copy">
+								<span className="schedule-template-title">{t.title}</span>
+								<span className="schedule-template-text">{t.description}</span>
+								<span className="schedule-template-when">
+									<ClockIcon aria-hidden="true" />
+									{t.when}
+								</span>
+							</span>
+						</button>
+					</li>
+				)
+			})}
+		</ul>
+	)
+}
+
+function Empty({
+	onCreate,
+	onUse,
+}: { onCreate: () => void; onUse: (t: ScheduleTemplate) => void }) {
+	return (
+		<div>
+			<div className="schedule-empty">
+				<TimerIcon className="schedule-stopwatch" aria-hidden="true" />
+				<p>No scheduled tasks yet.</p>
+				<button type="button" className="schedule-secondary" onClick={onCreate}>
+					Set up manually
+				</button>
+			</div>
+			<div className="schedule-divider" aria-hidden="true" />
+			<TemplateList onUse={onUse} />
+		</div>
+	)
+}
+
+const FOLDER_OTHER = '__other__'
+
+/**
+ * "Set up manually": a settings-style dialog, never a form that grows in the page. It builds the same
+ * task the terminal's add command does, through the engine, and the task then waits in the usual
+ * confirmation dialog, so nothing runs until the person has read what it will do.
+ */
+export function CreateDialog({
+	api,
+	folders,
+	defaultFolder,
+	lockFolder = false,
+	onClose,
+	onCreated,
+	returnFocus,
+}: {
+	api: Bridge
+	folders: readonly ScheduleFolder[]
+	defaultFolder?: string
+	/** The task belongs to the project of `defaultFolder`: the folder is shown, not chosen. */
+	lockFolder?: boolean
+	onClose: () => void
+	onCreated: (id: string) => void
+	returnFocus: () => HTMLElement | null
+}) {
+	const [name, setName] = useState('')
+	const [prompt, setPrompt] = useState('')
+	const [frequency, setFrequency] = useState<Frequency>('daily')
+	const [time, setTime] = useState('09:00')
+	const [weekday, setWeekday] = useState(1)
+	const [custom, setCustom] = useState('')
+	const [date, setDate] = useState(todayLocal)
+	const [model, setModel] = useState(SAME_MODEL)
+	const [services, setServices] = useState<readonly { value: string; label: string }[]>([])
+	const [folder, setFolder] = useState(
+		() => folders.find((item) => item.path === defaultFolder)?.path ?? folders[0]?.path ?? '',
+	)
+	const [picked, setPicked] = useState<string>()
+	const [access, setAccess] = useState<'read-only' | 'edit-in-folder'>('read-only')
+	const [working, setWorking] = useState(false)
+	const [refusal, setRefusal] = useState<string>()
+	const first = useRef<HTMLInputElement>(null)
+	const projectId = folders.find((item) => item.path === folder)?.projectId
+	useEffect(() => {
+		// The model services this computer can use; the row stays hidden when the app cannot say.
+		if (!projectId) return
+		let current = true
+		void api
+			.providers?.(projectId)
+			.then((view) => {
+				if (!current) return
+				setServices(
+					view.available
+						.filter((row) => row.via !== 'free' && row.anonymous !== true)
+						.map((row) => ({
+							value: `${row.id}/${row.defaultModel}`,
+							label: `${row.label} (${row.defaultModel})`,
+						})),
+				)
+			})
+			.catch(() => {})
+		return () => {
+			current = false
+		}
+	}, [api, projectId])
+	const when = cronFor({ frequency, time, weekday, custom, date })
+	const problem = createProblem({ name, prompt, folder, when })
+	const saved = slugName(name)
+	const create = async () => {
+		if (problem || working || !when) return
+		setWorking(true)
+		setRefusal(undefined)
+		const result = await createScheduleJob(api, {
+			name: saved,
+			prompt,
+			when,
+			folder,
+			access,
+			...(model !== SAME_MODEL ? { model } : {}),
+		})
+		setWorking(false)
+		if (result.ok) onCreated(result.id)
+		else setRefusal(result.message)
+	}
+	const chooseFolder = async (value: string) => {
+		if (value !== FOLDER_OTHER) return setFolder(value)
+		const chosen = await api.pickFolder?.().catch(() => null)
+		if (!chosen) return
+		setPicked(chosen)
+		setFolder(chosen)
+	}
+	const options = [
+		...folders,
+		...(picked && !folders.some((item) => item.path === picked)
+			? [{ path: picked, name: tidyFolder(picked) }]
+			: []),
+	]
+	return (
+		<Dialog.Root open onOpenChange={(open) => !open && !working && onClose()}>
+			<Dialog.Portal>
+				<Dialog.Backdrop className="dialog-scrim" />
+				<Dialog.Viewport className="dialog-viewport">
+					<Dialog.Popup
+						className="dialog-popup schedule-howto schedule-create"
+						initialFocus={first}
+						finalFocus={returnFocus}
+					>
+						<Dialog.Title className="dialog-title">New scheduled task</Dialog.Title>
+						<Dialog.Description className="dialog-body">
+							Say what it should do and when. You read and confirm it before it runs.
+						</Dialog.Description>
+						<form
+							className="schedule-form"
+							onSubmit={(event) => {
+								event.preventDefault()
+								void create()
+							}}
+						>
+							<label className="schedule-field">
+								<span>Name</span>
+								<input
+									ref={first}
+									type="text"
+									value={name}
+									maxLength={64}
+									placeholder="Morning briefing"
+									onChange={(event) => setName(event.target.value)}
+								/>
+								{saved && saved !== name && <small>Saved as {saved}</small>}
+							</label>
+							<label className="schedule-field">
+								<span>Instructions</span>
+								<textarea
+									rows={4}
+									value={prompt}
+									maxLength={8000}
+									placeholder="Write a short briefing of what needs my attention today."
+									onChange={(event) => setPrompt(event.target.value)}
+								/>
+							</label>
+							<div className="schedule-field-row">
+								<label className="schedule-field">
+									<span>Frequency</span>
+									<select
+										value={frequency}
+										onChange={(event) => setFrequency(event.target.value as Frequency)}
+									>
+										{FREQUENCIES.map((item) => (
+											<option key={item.id} value={item.id}>
+												{item.label}
+											</option>
+										))}
+									</select>
+								</label>
+								{frequency === 'once' && (
+									<label className="schedule-field">
+										<span>Date</span>
+										<input
+											type="date"
+											value={date}
+											min={todayLocal()}
+											onChange={(event) => setDate(event.target.value)}
+										/>
+									</label>
+								)}
+								{frequency === 'weekly' && (
+									<label className="schedule-field">
+										<span>Day</span>
+										<select
+											value={weekday}
+											onChange={(event) => setWeekday(Number(event.target.value))}
+										>
+											{WEEKDAYS.map((day, index) => (
+												<option key={day} value={index}>
+													{day}
+												</option>
+											))}
+										</select>
+									</label>
+								)}
+								{frequency !== 'hourly' && frequency !== 'custom' && (
+									<label className="schedule-field">
+										<span>Time</span>
+										<input
+											type="time"
+											value={time}
+											onChange={(event) => setTime(event.target.value)}
+										/>
+									</label>
+								)}
+							</div>
+							{frequency === 'custom' && (
+								<label className="schedule-field">
+									<span>Schedule</span>
+									<input
+										type="text"
+										value={custom}
+										placeholder="0 9 * * 1"
+										onChange={(event) => setCustom(event.target.value)}
+									/>
+									<small>Minute, hour, day, month, weekday.</small>
+								</label>
+							)}
+							{lockFolder ? (
+								<div className="schedule-field" data-schedule-locked-folder>
+									<span>Folder</span>
+									<p className="schedule-locked-folder">
+										{options.find((item) => item.path === folder)?.name ?? tidyFolder(folder)}
+										<small>{tidyFolder(folder) === folder ? '' : folder}</small>
+									</p>
+								</div>
+							) : (
+								<label className="schedule-field">
+									<span>Folder</span>
+									<select
+										value={folder}
+										onChange={(event) => void chooseFolder(event.target.value)}
+									>
+										{options.length === 0 && <option value="">No folder yet</option>}
+										{options.map((item) => (
+											<option key={item.path} value={item.path}>
+												{item.name}
+											</option>
+										))}
+										{api.pickFolder && <option value={FOLDER_OTHER}>Choose another folder…</option>}
+									</select>
+								</label>
+							)}
+							{services.length > 0 && (
+								<label className="schedule-field">
+									<span>Model</span>
+									<select value={model} onChange={(event) => setModel(event.target.value)}>
+										<option value={SAME_MODEL}>Same as new conversations</option>
+										{services.map((item) => (
+											<option key={item.value} value={item.value}>
+												{item.label}
+											</option>
+										))}
+									</select>
+								</label>
+							)}
+							<label className="schedule-field">
+								<span>Files</span>
+								<select
+									value={access}
+									onChange={(event) =>
+										setAccess(event.target.value as 'read-only' | 'edit-in-folder')
+									}
+								>
+									<option value="read-only">Read only</option>
+									<option value="edit-in-folder">Can change files in the folder</option>
+								</select>
+							</label>
+							{refusal && (
+								<p className="schedule-problem" role="alert">
+									<TriangleAlertIcon aria-hidden="true" />
+									{refusal}
+								</p>
+							)}
+							<div className="dialog-actions">
+								<button
+									type="button"
+									className="schedule-secondary"
+									disabled={working}
+									onClick={onClose}
+								>
+									Cancel
+								</button>
+								<button
+									type="submit"
+									className="schedule-primary"
+									disabled={!!problem || working}
+									title={problem}
+								>
+									{working ? 'Creating…' : 'Create'}
+								</button>
+							</div>
+						</form>
+					</Dialog.Popup>
+				</Dialog.Viewport>
+			</Dialog.Portal>
+		</Dialog.Root>
+	)
+}
+
+const tidyFolder = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path
+
+/**
+ * Confirming a task is the person's act: the engine words exactly what will run (the preview, a script
+ * as it runs, the prompt, what changed since it was last confirmed), and Confirm sends back a token
+ * over that text, so a task that changed in between is refused instead of confirmed.
+ */
+function ConfirmDialog({
+	api,
+	job,
+	onClose,
+	returnFocus,
+}: {
+	api: Bridge
+	job: ScheduleJobSummaryAnswer
+	onClose: () => void
+	returnFocus: () => HTMLElement | null
+}) {
+	const [shown, setShown] = useState<ConfirmReview>()
+	const [working, setWorking] = useState(false)
+	const [refusal, setRefusal] = useState<string>()
+	const cancel = useRef<HTMLButtonElement>(null)
+	useEffect(() => {
+		let current = true
+		void reviewScheduleConfirm(api, job.id).then((answer) => current && setShown(answer))
+		return () => {
+			current = false
+		}
+	}, [api, job.id])
+	const confirm = async () => {
+		if (!shown?.ok || working) return
+		setWorking(true)
+		setRefusal(undefined)
+		const result = await confirmScheduleJob(api, job.id, shown.token)
+		setWorking(false)
+		if (result.ok) {
+			notify(`${job.name} is confirmed.`, { tone: 'success' })
+			onClose()
+		} else setRefusal(result.message)
+	}
+	return (
+		<Dialog.Root open onOpenChange={(open) => !open && !working && onClose()}>
+			<Dialog.Portal>
+				<Dialog.Backdrop className="dialog-scrim" />
+				<Dialog.Viewport className="dialog-viewport">
+					<Dialog.Popup
+						className="dialog-popup schedule-howto schedule-review"
+						initialFocus={cancel}
+						finalFocus={returnFocus}
+					>
+						<Dialog.Title className="dialog-title">Confirm “{job.name}”?</Dialog.Title>
+						<Dialog.Description className="dialog-body">
+							This is exactly what the task will do each time it runs. Read it, then confirm.
+						</Dialog.Description>
+						{!shown ? (
+							<p className="schedule-quiet">Reading the task…</p>
+						) : shown.ok ? (
+							<pre className="schedule-review-text" data-schedule-review>
+								{shown.review}
+							</pre>
+						) : (
+							<p className="schedule-problem" role="alert">
+								<TriangleAlertIcon aria-hidden="true" />
+								{shown.message}
+							</p>
+						)}
+						{refusal && (
+							<p className="schedule-problem" role="alert">
+								<TriangleAlertIcon aria-hidden="true" />
+								{refusal}
+							</p>
+						)}
+						<div className="dialog-actions">
+							<button
+								ref={cancel}
+								type="button"
+								className="schedule-secondary"
+								disabled={working}
+								onClick={onClose}
+							>
+								Cancel
+							</button>
+							<button
+								type="button"
+								className="schedule-primary"
+								disabled={!shown?.ok || working}
+								onClick={() => void confirm()}
+							>
+								{working ? 'Confirming…' : 'Confirm'}
+							</button>
+						</div>
+					</Dialog.Popup>
+				</Dialog.Viewport>
+			</Dialog.Portal>
+		</Dialog.Root>
+	)
+}
+
+// -- detail
+
+function DetailPage({
+	api,
+	job,
+	now,
+	busy,
+	onBack,
+	onToggle,
+	onRun,
+	onEdit,
+	onReview,
+	onDelete,
+	onOpenSession,
+}: {
+	api: Bridge
+	job: ScheduleJobSummaryAnswer
+	now: Date
+	busy: boolean
+	onBack: () => void
+	onToggle: (job: ScheduleJobSummaryAnswer) => void
+	onRun: (job: ScheduleJobSummaryAnswer) => void
+	onEdit: (job: ScheduleJobSummaryAnswer) => void
+	onReview: (job: ScheduleJobSummaryAnswer) => void
+	onDelete: (job: ScheduleJobSummaryAnswer) => void
+	onOpenSession: (sessionId: string, folder: string | undefined) => void
+}) {
+	const [detail, setDetail] = useState<ScheduleJobDetailAnswer>()
+	const [history, setHistory] = useState<ScheduleHistoryAnswer>()
+	const [failure, setFailure] = useState<string>()
+	const [more, setMore] = useState(false)
+	// Read again whenever the list reads (a run ended, a pause happened): the list's own fingerprint of the job.
+	const fingerprint = JSON.stringify([
+		job.state,
+		job.lastRun?.runId,
+		job.activeRun?.status,
+		job.nextFireAt,
+	])
+	useEffect(() => {
+		void fingerprint
+		let current = true
+		Promise.all([
+			api.scheduleJob?.(job.id) ?? Promise.resolve(null),
+			api.scheduleHistory?.(job.id, more ? 200 : 25) ?? Promise.resolve(null),
+		]).then(
+			([one, runs]) => {
+				if (!current) return
+				setDetail(one?.job)
+				setHistory(runs ?? undefined)
+				setFailure(undefined)
+			},
+			(error) => current && setFailure(plainErrorText(error, 'read this task')),
+		)
+		return () => {
+			current = false
+		}
+	}, [api, job.id, fingerprint, more])
+	const back = useRef(onBack)
+	back.current = onBack
+	useEffect(() => {
+		const key = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+			if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return
+			event.preventDefault()
+			back.current()
+		}
+		document.addEventListener('keydown', key)
+		return () => document.removeEventListener('keydown', key)
+	}, [])
+
+	const status = statusChip(job)
+	const runs = useMemo(
+		() => (history?.entries ?? []).flatMap((entry) => (entry.kind === 'run' ? [entry] : [])),
+		[history],
+	)
+	const last = runs[0]
+	const rows = (history?.entries ?? []).map((entry) => historyRow(entry, now))
+	const heldBanner = job.state === 'held'
+	return (
+		<section className="schedule-detail" aria-label={`${job.name} details`}>
+			<button type="button" className="schedule-back" onClick={onBack}>
+				<span aria-hidden="true">←</span>
+				Scheduled tasks
+			</button>
+			<header className="schedule-detail-header">
+				<div className="schedule-detail-copy">
+					<h2>{job.name}</h2>
+					<p className="schedule-detail-meta">
+						<ChipView chip={status} />
+						{extraChips(job).map((chip) => (
+							<ChipView key={chip.label} chip={chip} />
+						))}
+						<span>
+							{sentence(job.schedule)}
+							{job.nextFireAt && job.state === 'active'
+								? ` · ${metaLines(job, now).find((line) => line.text.startsWith('Next run'))?.text ?? ''}`
+								: ''}
+						</span>
+					</p>
+				</div>
+				<Controls
+					job={job}
+					busy={busy}
+					onToggle={() => onToggle(job)}
+					onRun={() => onRun(job)}
+					onEdit={() => onEdit(job)}
+					onDelete={() => onDelete(job)}
+				/>
+			</header>
+			{(heldBanner || job.state === 'pending-confirmation') && (
+				<output className="schedule-banner">
+					<TriangleAlertIcon aria-hidden="true" />
+					<span className="schedule-banner-text">
+						{heldBanner
+							? 'A file in the folder that runs code changed. Confirm the task again before it runs.'
+							: 'Nobody has confirmed this task yet. Confirm it before it runs.'}
+					</span>
+					<button type="button" className="schedule-secondary" onClick={() => onReview(job)}>
+						Review and confirm
+					</button>
+				</output>
+			)}
+			{failure && (
+				<p className="schedule-problem" role="alert">
+					<TriangleAlertIcon aria-hidden="true" />
+					{failure}
+				</p>
+			)}
+			<div className="schedule-columns">
+				<div className="schedule-sections">
+					<section aria-labelledby="schedule-runs">
+						<h3 id="schedule-runs">Runs</h3>
+						<div className="schedule-box">
+							{last ? (
+								<>
+									<div className="schedule-run-head" data-audit-row>
+										<ChipView chip={runStatus(last.status)} />
+										<span className="schedule-run-facts">{runFacts(last, now)}</span>
+										{last.sessionId && (
+											<button
+												type="button"
+												className="schedule-secondary"
+												onClick={() => last.sessionId && onOpenSession(last.sessionId, job.folder)}
+											>
+												Open session
+											</button>
+										)}
+									</div>
+									{(last.summary ?? last.reason) && (
+										<p className="schedule-run-summary">{last.summary ?? last.reason}</p>
+									)}
+								</>
+							) : (
+								<p className="schedule-quiet">{history ? 'No run yet.' : 'Reading…'}</p>
+							)}
+						</div>
+					</section>
+					<section aria-labelledby="schedule-history">
+						<h3 id="schedule-history">History</h3>
+						<div className="schedule-box schedule-history">
+							{rows.length === 0 ? (
+								<p className="schedule-quiet">{history ? 'Nothing recorded yet.' : 'Reading…'}</p>
+							) : (
+								<ul>
+									{rows.map((row) => (
+										<li key={row.key} data-audit-row>
+											<ChipView chip={row.chip} />
+											<span className="schedule-history-text">{row.text}</span>
+											<span className="schedule-history-at">{row.at}</span>
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+						{history && history.more > 0 && !more && (
+							<button type="button" className="schedule-link" onClick={() => setMore(true)}>
+								Show more
+							</button>
+						)}
+					</section>
+					<section aria-labelledby="schedule-instructions">
+						<h3 id="schedule-instructions">Instructions</h3>
+						<div className="schedule-box">
+							{detail ? (
+								<>
+									<p className="schedule-instructions">
+										{detail.prompt ||
+											(detail.script ? 'This task runs a script and asks no model.' : '')}
+									</p>
+									{detail.promptTruncated && <p className="schedule-quiet">Shown in part.</p>}
+									<button type="button" className="schedule-secondary" onClick={() => onEdit(job)}>
+										Edit instructions
+									</button>
+								</>
+							) : (
+								<p className="schedule-quiet">Reading…</p>
+							)}
+						</div>
+					</section>
+				</div>
+				<aside className="schedule-details" aria-labelledby="schedule-details-title">
+					<h3 id="schedule-details-title">Details</h3>
+					<div className="schedule-box">
+						{detail ? (
+							detailRows(detail, now).map((row) => (
+								<div className="schedule-fact" key={row.label}>
+									<div className="schedule-fact-label">{row.label}</div>
+									{row.lines.map((line) => (
+										<div
+											key={line.text}
+											className="schedule-fact-line"
+											data-mono={line.mono || undefined}
+											data-muted={line.muted || undefined}
+										>
+											{line.text}
+										</div>
+									))}
+								</div>
+							))
+						) : (
+							<p className="schedule-quiet">Reading…</p>
+						)}
+					</div>
+				</aside>
+			</div>
+		</section>
+	)
+}

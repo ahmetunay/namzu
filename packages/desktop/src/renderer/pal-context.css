@@ -1,0 +1,687 @@
+.pal-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 56px;
+	height: 64px;
+	flex: none;
+}
+.pal-avatar-compact {
+	width: 25px;
+	height: 28px;
+}
+.pal-context-card {
+	width: 300px;
+	max-width: 100%;
+	border-radius: var(--radius-panel);
+	background: var(--surface-raised);
+	color: var(--foreground);
+	display: block;
+	flex: none;
+	align-self: flex-start;
+	order: 2;
+	margin: 16px 16px 16px 8px;
+	max-height: calc(100% - 32px);
+	overflow-y: auto;
+	scrollbar-width: thin;
+	animation: pal-context-arrive 180ms var(--motion-ease) both;
+}
+.pal-context-body {
+	min-width: 0;
+	padding: 18px 16px 20px;
+}
+.chat-stage[data-pal-context="true"] > .pal-context-card {
+	grid-column: 2;
+	grid-row: 1 / -1;
+	width: calc(100% - 24px);
+	min-width: 0;
+}
+.chat-stage[data-pal-context="true"]:has(> .pal-context-card[data-compact="true"]) {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+}
+.chat-stage[data-pal-context="true"]:has(> .pal-context-card[data-compact="true"])
+	> .conversation-lane {
+	grid-column: 1;
+	grid-row: 2;
+}
+.chat-stage[data-pal-context="true"] > .pal-context-card[data-compact="true"] {
+	grid-column: 1;
+	grid-row: 1;
+	width: calc(100% - 24px);
+	max-height: none;
+	margin: 8px 12px 0;
+	overflow: visible;
+}
+.pal-context-compact-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.pal-context-compact-settings {
+	flex: none;
+	gap: 6px;
+	height: 40px;
+	border-radius: var(--radius-card);
+}
+.pal-context-compact-trigger {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+	height: 40px;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 0 10px;
+	border-radius: var(--radius-card);
+	font-weight: var(--weight-text);
+}
+.pal-context-compact-trigger > strong {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-strong);
+	text-overflow: ellipsis;
+}
+.pal-context-compact-status {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+}
+.pal-context-compact-computer {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-context-compact-computer > svg {
+	width: 14px;
+	height: 14px;
+}
+.pal-context-compact-chevron {
+	flex: none;
+	transform: rotate(90deg);
+	transition: transform 150ms var(--motion-ease);
+}
+.pal-context-compact-trigger[aria-expanded="true"] .pal-context-compact-chevron {
+	transform: rotate(-90deg);
+}
+.pal-context-popup {
+	background: var(--surface-raised);
+	color: var(--foreground);
+}
+.pal-context-popup .pal-context-body {
+	width: 100%;
+}
+.pal-context-heading {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	margin-bottom: 22px;
+}
+.pal-context-avatar {
+	position: relative;
+	flex: none;
+}
+.pal-context-avatar .pal-context-edit {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	border: 2px solid var(--surface-raised);
+	border-radius: 50%;
+	background: var(--background);
+	color: var(--foreground);
+}
+.pal-context-identity {
+	min-width: 0;
+	flex: 1;
+}
+.pal-context-settings {
+	flex: none;
+	align-self: flex-start;
+	margin-top: 4px;
+}
+.pal-context-identity h2 {
+	overflow: hidden;
+	margin: 0 0 4px;
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+	font-weight: var(--weight-strong);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pal-context-status {
+	display: flex;
+	align-items: center;
+	/* The sidebar rows put 10px between their icon and label; the smaller status text takes 8px. */
+	gap: var(--pal-status-gap);
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.pal-context-status svg {
+	width: 13px;
+	height: 13px;
+}
+/* One slot the height of the line, so the spinner is centred on the text and the text keeps its place. */
+.pal-status-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 13px;
+	height: var(--leading-small);
+}
+/* The dot that fills the slot when the Pal is not working, coloured by state with the app's status tokens. */
+.pal-status-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--muted-foreground);
+}
+.pal-status-dot[data-status="idle"] {
+	background: var(--update);
+}
+.pal-status-dot[data-status="approval"] {
+	background: var(--warning);
+}
+.pal-status-dot[data-status="paused"] {
+	background: var(--muted-foreground);
+}
+.pal-status-dot[data-status="offline"] {
+	background: var(--error);
+}
+.pal-status-dot[data-status="operator"] {
+	background: var(--accent-foreground);
+}
+.pal-status-dot[data-status="hover"] {
+	background: var(--foreground);
+}
+.pal-context-status,
+.pal-status-rest,
+.pal-status-hover {
+	--pal-status-gap: 8px;
+}
+.pal-context-section + .pal-context-section {
+	margin-top: 22px;
+}
+.pal-context-section h3 {
+	margin: 0 0 8px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-text);
+}
+.pal-context-tasks .conversation-tasks {
+	margin-bottom: 0;
+}
+.pal-context-tasks .conversation-tasks:focus-visible {
+	border-radius: var(--radius-chip);
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.pal-plan-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 0;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--foreground);
+	font: inherit;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: left;
+}
+.pal-plan-toggle:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.pal-plan-summary {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+.pal-plan-count {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-plan-number {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 24px;
+	min-height: 24px;
+	padding: 2px 5px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-chip);
+	background: var(--surface);
+	box-shadow: 0 1px 0 var(--border);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-variant-numeric: tabular-nums;
+}
+.pal-plan-toggle > svg {
+	width: 15px;
+	height: 15px;
+	flex: none;
+}
+.pal-plan-chevron {
+	color: var(--muted-foreground);
+	transition: transform 150ms var(--motion-ease);
+}
+.pal-plan-toggle[aria-expanded="true"] .pal-plan-chevron {
+	transform: rotate(90deg);
+}
+.pal-plan-progress .pal-plan-steps {
+	margin-top: 4px;
+}
+.pal-plan-steps li {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px 0;
+	border: 0;
+}
+.pal-step-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	color: var(--muted-foreground);
+}
+.pal-step-mark svg {
+	width: 13px;
+	height: 13px;
+}
+.pal-plan-steps [data-status="completed"] .pal-step-mark {
+	border-color: transparent;
+	color: var(--primary);
+}
+.pal-plan-steps [data-status="in_progress"] .pal-step-mark {
+	border-color: transparent;
+	color: var(--foreground);
+}
+.pal-plan-steps [data-status="failed"] .pal-step-mark {
+	border-color: transparent;
+	color: var(--error-foreground);
+}
+.pal-plan-steps .pal-step-copy {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+.pal-step-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+}
+.pal-step-subject {
+	flex: 1;
+	min-width: 0;
+	line-height: var(--leading-interface);
+}
+.pal-step-row .pal-step-state {
+	flex: none;
+	padding: 1px 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-pill);
+	background: var(--surface);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	white-space: nowrap;
+}
+.pal-plan-steps [data-status="failed"] .pal-step-state {
+	border-color: color-mix(in srgb, var(--error-foreground) 25%, transparent);
+	background: var(--error-surface);
+}
+.pal-plan-steps [data-status="in_progress"] .pal-step-state {
+	color: var(--foreground);
+}
+.pal-step-copy .quiet {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-plan-steps .pal-step-copy p {
+	margin: 2px 0 0;
+}
+.pal-computer-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	min-width: 0;
+	text-align: left;
+}
+.pal-computer-entry {
+	position: relative;
+	width: calc(100% + 12px);
+	margin: 0 -6px;
+}
+.pal-context-section .pal-computer-open {
+	width: 100%;
+	height: auto;
+	padding: 5px 6px;
+	font-weight: var(--weight-text);
+	white-space: normal;
+	transition: background-color 150ms var(--motion-ease);
+}
+.pal-computer-icon {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	flex: none;
+	color: var(--muted-foreground);
+}
+.pal-computer-icon > svg {
+	width: 16px;
+	height: 16px;
+}
+.pal-computer-icon[data-connected="true"]::after {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: var(--primary);
+	box-shadow: 0 0 0 2px var(--surface-raised);
+	content: "";
+}
+.pal-computer-thumbnail {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 32px;
+	flex: none;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	color: var(--muted-foreground);
+	transition: transform 160ms var(--motion-ease);
+}
+.pal-computer-open:not(:disabled):hover .pal-computer-thumbnail {
+	transform: translateY(-1px);
+}
+.pal-computer-thumbnail img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.pal-computer-thumbnail > svg {
+	width: 14px;
+	height: 14px;
+}
+.pal-context-copy {
+	min-width: 0;
+	flex: 1;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.pal-context-copy strong {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--weight-text);
+}
+.pal-computer-status {
+	display: block;
+	color: var(--muted-foreground);
+}
+.pal-computer-status-placeholder {
+	opacity: 0;
+}
+.pal-status-action {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-content: start;
+	width: max-content;
+	max-width: 100%;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--muted-foreground);
+	text-align: left;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-text);
+}
+.pal-status-action:hover,
+.pal-status-action:active {
+	background: transparent;
+	scale: 1;
+}
+.pal-status-rest,
+.pal-status-hover {
+	grid-area: 1 / 1;
+	display: flex;
+	align-items: center;
+	gap: var(--pal-status-gap);
+	min-width: 0;
+	pointer-events: none;
+	transition: opacity 120ms var(--motion-ease);
+}
+.pal-status-rest > span,
+.pal-status-hover > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pal-status-hover {
+	opacity: 0;
+	color: var(--foreground);
+}
+.pal-context-identity .pal-status-action:disabled {
+	opacity: 1;
+	cursor: default;
+}
+.pal-status-action:not(:disabled):is(:hover, :focus-visible) .pal-status-rest {
+	opacity: 0;
+}
+.pal-status-action:not(:disabled):is(:hover, :focus-visible) .pal-status-hover {
+	opacity: 1;
+}
+.pal-computer-entry .pal-computer-action {
+	position: absolute;
+	top: 25px;
+	left: 32px;
+	z-index: 1;
+	max-width: calc(100% - 96px);
+}
+.pal-computer-action:disabled {
+	pointer-events: auto;
+	cursor: default;
+}
+.pal-context-note {
+	margin: 10px 0 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	overflow-wrap: anywhere;
+}
+.pal-context-empty {
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.pal-context-list {
+	margin: 0 -6px;
+	padding: 0;
+	list-style: none;
+}
+.pal-context-row {
+	display: flex;
+	justify-content: flex-start;
+	gap: 10px;
+	width: 100%;
+	height: auto;
+	min-height: 32px;
+	padding: 6px;
+	text-align: left;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-text);
+	transition: background-color 150ms var(--motion-ease);
+}
+.pal-context-row > span {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pal-context-row > svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	color: var(--muted-foreground);
+}
+.pal-recent-action {
+	align-items: flex-start;
+	padding-block: 7px;
+}
+.pal-recent-action > svg {
+	margin-top: 2px;
+}
+.pal-recent-copy > span {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pal-recent-detail {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-output-details {
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-chip);
+}
+.pal-recent-action[data-status="failed"] .pal-recent-detail,
+.pal-recent-action[data-status="failed"] > svg {
+	color: var(--error-foreground);
+}
+.pal-context-loading {
+	animation: pal-context-spin 900ms linear infinite;
+}
+@keyframes pal-context-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes pal-context-arrive {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .pal-context-card,
+	:root:not([data-motion="full"]) .pal-context-loading {
+		animation: none;
+	}
+	:root:not([data-motion="full"]) .pal-context-row,
+	:root:not([data-motion="full"]) .pal-computer-open,
+	:root:not([data-motion="full"]) .pal-computer-thumbnail,
+	:root:not([data-motion="full"]) .pal-context-compact-chevron,
+	:root:not([data-motion="full"]) .pal-plan-chevron {
+		transition: none;
+	}
+	:root:not([data-motion="full"]) .pal-computer-open:not(:disabled):hover .pal-computer-thumbnail {
+		transform: none;
+	}
+}
+
+.pal-waiting {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+.pal-waiting-line {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+
+.pal-setup-help {
+	flex-basis: 100%;
+	margin: 6px 0 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-setup-help summary {
+	cursor: pointer;
+	width: fit-content;
+}
+.pal-setup-help p {
+	margin: 6px 0 0;
+	overflow-wrap: anywhere;
+}
+
+/* The one sentence before this PC is set up, with two quiet text actions: no modal, no buttons. */
+.pal-setup-consent-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	margin-top: 4px;
+}
+.pal-setup-text-action {
+	height: 20px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-text);
+}
+.pal-setup-text-action:hover,
+.pal-setup-text-action:focus-visible {
+	background: transparent;
+	color: var(--foreground);
+	scale: 1;
+}

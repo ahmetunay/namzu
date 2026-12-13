@@ -1,0 +1,137 @@
+.workspace[data-pal-workspace="true"] .transcript {
+	scrollbar-width: none;
+	scrollbar-gutter: auto;
+}
+.workspace[data-pal-workspace="true"] .transcript::-webkit-scrollbar {
+	display: none;
+}
+.pal-chat-transcript {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-block: 8px 16px;
+}
+.pal-chat-message {
+	min-width: 0;
+	padding: 0;
+	animation: content-arrive 180ms var(--motion-ease) both;
+}
+.pal-chat-message.assistant {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+}
+.pal-chat-message .pal-chat-bubble {
+	width: fit-content;
+	max-width: 88%;
+	border-radius: var(--radius-panel);
+	padding: 10px 14px;
+	background: var(--surface-raised);
+	color: var(--foreground);
+}
+.pal-chat-message.user .pal-chat-bubble {
+	max-width: 80%;
+	background: var(--message-surface);
+	color: var(--message-foreground);
+}
+.pal-chat-message .message-time {
+	padding-inline: 14px;
+}
+.pal-chat-message a.message-link {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.pal-chat-message a.message-link:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.pal-chat-bubble .chat-markdown > :first-child {
+	margin-top: 0;
+}
+.pal-chat-bubble .chat-markdown > :last-child {
+	margin-bottom: 0;
+}
+.pal-chat-attachments {
+	max-width: 88%;
+}
+.pal-chat-status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+	padding-inline: 14px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.pal-chat-typing {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+}
+.pal-chat-typing > span {
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: currentColor;
+	animation: pal-chat-typing 1.2s ease-in-out infinite;
+}
+.pal-chat-typing > span:nth-child(2) {
+	animation-delay: 100ms;
+}
+.pal-chat-typing > span:nth-child(3) {
+	animation-delay: 200ms;
+}
+.pal-chat-notice {
+	margin: 0;
+	padding: 6px 14px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+@keyframes pal-chat-typing {
+	0%,
+	80%,
+	100% {
+		opacity: 0.45;
+	}
+	40% {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .pal-chat-message,
+	:root:not([data-motion="full"]) .pal-chat-typing > span {
+		animation: none;
+	}
+}
+.pal-chat-message.pal-chat-incoming {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+}
+.pal-chat-message.pal-chat-incoming .pal-chat-quote {
+	margin: 0;
+	border-left: 3px solid var(--border);
+	border-radius: var(--radius-chip) var(--radius-panel) var(--radius-panel) var(--radius-chip);
+	background: var(--surface-raised);
+	/* The words are what the person reads: normal text contrast. Only the status line below is quiet. */
+	color: var(--foreground);
+	font-style: normal;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.pal-chat-incoming .pal-chat-delivery {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 4px 8px;
+	margin: 0;
+	padding-inline: 14px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}

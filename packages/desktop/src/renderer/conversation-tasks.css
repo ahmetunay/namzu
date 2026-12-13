@@ -1,0 +1,46 @@
+.tasks-failed,
+.conversation-tasks [data-status="failed"] .task-state {
+	color: var(--error-foreground);
+}
+.conversation-tasks {
+	margin-bottom: 24px;
+}
+.conversation-tasks h3 {
+	margin: 0 0 6px;
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+}
+.conversation-tasks ul {
+	list-style: none;
+	margin: 12px 0 0;
+	padding: 0;
+}
+.conversation-tasks li {
+	padding: 10px 0;
+	border-bottom: 1px solid var(--border);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	overflow-wrap: anywhere;
+}
+.conversation-tasks li > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+.conversation-tasks .task-state {
+	flex: none;
+	color: var(--muted-foreground);
+}
+.conversation-tasks li p {
+	margin: 6px 0 0;
+}
+
+.conversation-tasks li > div > .plan-box-mark {
+	flex: none;
+	align-self: center;
+}
+.conversation-tasks li > div > .task-subject {
+	flex: 1;
+	min-width: 0;
+}

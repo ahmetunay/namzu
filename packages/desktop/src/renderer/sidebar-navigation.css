@@ -1,0 +1,702 @@
+/* The Search row sits right under New conversation: the same row as the others of the top group, with the keys on the right while the pointer or focus is on it. */
+.sidebar-search-row {
+	display: flex;
+	align-items: center;
+	gap: var(--frame-row-gap);
+	box-sizing: border-box;
+	width: calc(100% - var(--frame-row-inset) - var(--frame-row-inset-end));
+	height: var(--frame-row-height);
+	margin: var(--frame-row-space) var(--frame-row-inset-end) 0 var(--frame-row-inset);
+	padding: 0 var(--frame-row-padding);
+	border: 0;
+	border-radius: var(--frame-row-radius);
+	background: transparent;
+	text-align: left;
+	font: inherit;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	color: var(--sidebar-foreground);
+	cursor: pointer;
+}
+.sidebar-search-row > svg {
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+	flex: none;
+	color: var(--muted-foreground);
+}
+.sidebar-search-name {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.sidebar-search-keys {
+	flex: none;
+	font: inherit;
+	font-size: var(--text-caption);
+	color: var(--muted-foreground);
+	opacity: 0;
+	transition: opacity var(--dur-quick) var(--ease-out);
+}
+.sidebar-search-row:hover .sidebar-search-keys,
+.sidebar-search-row:focus-visible .sidebar-search-keys {
+	opacity: 1;
+}
+.sidebar-search-row:hover {
+	background: var(--sidebar-row-hover);
+}
+.sidebar-search-row:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.rail-tooltip-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.rail-tooltip-keys {
+	color: var(--muted-foreground);
+}
+
+.sidebar-project-navigation {
+	display: flex;
+	flex-direction: column;
+	gap: var(--frame-row-space);
+	padding: 0;
+}
+
+.sidebar-project-group {
+	min-width: 0;
+}
+/* The three sections of the scrolling list share the rows' inset on the left and the row end's on the
+   right, so a heading and the rows under it start and end on the same lines. */
+.sidebar-scroll > section {
+	padding-inline: var(--sidebar-content-inset) var(--sidebar-scroll-end);
+}
+
+.sidebar-project-heading {
+	display: flex;
+	align-items: center;
+	height: var(--frame-row-height);
+	border-radius: var(--frame-row-radius);
+	transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.sidebar-project-heading[data-selected] {
+	background: var(--sidebar-row-active);
+}
+
+.sidebar-project-heading:not([data-selected]):hover {
+	background: var(--sidebar-row-hover);
+}
+
+.sidebar-project-heading {
+	position: relative;
+}
+.sidebar-project-heading .sidebar-project-more {
+	flex: none;
+	margin-right: var(--frame-row-action-inset);
+	visibility: hidden;
+	transition: none;
+}
+.sidebar-project-heading:hover .sidebar-project-more,
+.sidebar-project-heading:has(:focus-visible) .sidebar-project-more,
+.sidebar-project-heading[data-menu-open] .sidebar-project-more {
+	visibility: visible;
+}
+@media (hover: none) {
+	.sidebar-project-heading .sidebar-project-more {
+		visibility: visible;
+	}
+}
+.sidebar-project-heading .sidebar-project-toggle {
+	/* The row's padding, the folder's 16px slot and the gap: the name starts at the label line. */
+	width: calc(var(--frame-row-padding) + var(--frame-icon-slot) + var(--frame-row-gap));
+	height: var(--frame-row-height);
+	padding-inline: var(--frame-row-padding) var(--frame-row-gap);
+	border-radius: var(--frame-row-radius);
+	background: transparent;
+	color: var(--sidebar-muted-foreground);
+}
+/*
+ * One surface per row: the row (heading, conversation, terminal) carries the hover, selected
+ * and focus fill. The buttons inside it only change colour, so no box sits inside the box.
+ */
+.sidebar-project-heading .sidebar-project-toggle:hover,
+.sidebar-project-heading .sidebar-project-more:hover,
+.sidebar-thread-item .sidebar-thread-action:hover,
+.sidebar-project-heading .sidebar-project-toggle[data-pressed],
+.sidebar-project-heading .sidebar-project-more[data-pressed],
+.sidebar-thread-item .sidebar-thread-action[data-pressed] {
+	background: transparent;
+	color: var(--sidebar-foreground);
+}
+/* The control at a row's end is 24 by 24, 4 from the end of the row's box. */
+.sidebar-project-heading .sidebar-project-more,
+.sidebar-thread-item .sidebar-thread-action,
+.sidebar-section-head .sidebar-add-project,
+.sidebar-recents-head .sidebar-archive-toggle {
+	width: var(--frame-row-action);
+	height: var(--frame-row-action);
+	min-width: var(--frame-row-action);
+	min-height: var(--frame-row-action);
+}
+.sidebar-section-head .sidebar-open-project {
+	width: var(--frame-row-action);
+	height: var(--frame-row-action);
+	min-width: var(--frame-row-action);
+	min-height: var(--frame-row-action);
+}
+.sidebar-project-heading .project-row:hover,
+.sidebar-project-heading .project-row[aria-current] {
+	background: transparent;
+}
+
+.sidebar-project-heading .project-row {
+	flex: 1;
+	min-width: 0;
+	width: auto;
+	height: var(--frame-row-height);
+	margin: 0;
+	padding: 0 var(--frame-row-padding) 0 0;
+	gap: var(--frame-row-gap);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-text);
+	background: transparent;
+	transition: color var(--dur-quick) var(--ease-out);
+}
+
+.sidebar-project-folder {
+	display: block;
+	position: relative;
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+	flex: none;
+	color: var(--sidebar-icon-color);
+}
+
+.sidebar-project-folder > svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	transition: opacity var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+
+.sidebar-project-folder-closed {
+	opacity: 1;
+	transform: scale(1);
+}
+
+.sidebar-project-folder-open {
+	opacity: 0;
+	transform: scale(0.94);
+}
+
+.sidebar-project-group[data-open] .sidebar-project-folder-closed {
+	opacity: 0;
+	transform: scale(0.94);
+}
+
+.sidebar-project-group[data-open] .sidebar-project-folder-open {
+	opacity: 1;
+	transform: scale(1);
+}
+
+.sidebar-project-name {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sidebar-project-pin {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	margin-inline-start: 6px;
+	color: var(--sidebar-muted-foreground);
+}
+
+/*
+ * What the project's conversations need, said on the project row so it shows with the project folded.
+ * Waiting for the person wears the warning colour; the words stay so it never rests on colour alone.
+ */
+.sidebar-project-attention {
+	display: inline-flex;
+	max-width: 50%;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	margin-inline-start: 6px;
+	padding: 0 6px;
+	border-radius: var(--radius-chip);
+	background: color-mix(in srgb, var(--sidebar-muted-foreground) 14%, transparent);
+	color: var(--sidebar-muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	white-space: nowrap;
+}
+.sidebar-project-attention[data-kind="waiting"] {
+	background: color-mix(in srgb, var(--warning-foreground) 16%, transparent);
+	color: var(--warning-foreground);
+}
+.sidebar-project-attention svg {
+	width: 12px;
+	height: 12px;
+	flex: none;
+}
+.sidebar-project-attention-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sidebar-project-group > .sidebar-project-panel {
+	opacity: 1;
+	transition-property: height, opacity;
+	transition-duration: 200ms, 140ms;
+	transition-timing-function: ease, ease;
+}
+
+.sidebar-project-panel[data-starting-style],
+.sidebar-project-panel[data-ending-style]:not([data-open]) {
+	opacity: 0;
+}
+
+.sidebar-project-list,
+.sidebar-recent-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--frame-thread-space);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+/* The first conversation of a project sits one row space under the project's row. */
+.sidebar-project-list {
+	padding-top: var(--frame-thread-space);
+}
+/*
+ * A project's conversations (and terminals) are its children: a thin guide line runs down from the
+ * centre of the project's folder, and the rows sit inside it, so their titles start a step right of
+ * the project's name. Recents is a flat list and keeps the full width.
+ */
+.sidebar-project-list {
+	margin-left: calc(var(--frame-row-padding) + var(--frame-icon-slot) / 2);
+	padding-left: var(--sidebar-nest-inset);
+	border-left: 1px solid var(--sidebar-nest-line);
+}
+/* Inside the guide line a row's leading edge is tighter, so the title (and "Show more") start one
+   step right of the project's name rather than two. */
+.sidebar-project-list .conversation-row {
+	padding-left: var(--sidebar-nest-row-padding);
+}
+.sidebar-project-list .sidebar-list-disclosure > button {
+	padding-left: calc(
+		var(--sidebar-nest-row-padding) +
+		var(--frame-icon-slot) +
+		var(--frame-row-gap)
+	);
+}
+
+.sidebar-project-list .sidebar-conversation-button,
+.sidebar-recent-list .sidebar-conversation-button {
+	border-radius: var(--frame-row-radius);
+	transition: background-color var(--dur-quick) var(--ease-out), color var(--dur-quick)
+		var(--ease-out);
+}
+
+.sidebar-project-list .sidebar-conversation-button[aria-current="page"] {
+	background: var(--sidebar-row-active);
+}
+
+.sidebar-project-list .conversation-row,
+.sidebar-recent-list .conversation-row {
+	height: var(--frame-thread-height);
+	padding: 0 var(--frame-row-padding);
+	gap: var(--frame-row-gap);
+}
+
+.sidebar-project-list .conversation-row-title,
+.sidebar-recent-list .conversation-row-title {
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+/*
+ * The title's line box is centred on the row, but its letters are not: Segoe UI puts the x-height
+ * band about 1.75px below the line box's middle (measured on Windows at 100%, at the old 12.5px), so the dot
+ * and the hover glyph, which are centred on the row, read as sitting high. Trimming the box to the
+ * x-height line and the baseline makes the box, and so the row's centring, follow the letters
+ * whatever the font's metrics. The padding keeps ascenders and descenders inside the box that
+ * `overflow: hidden` clips at, and is equal above and below so it moves nothing.
+ */
+/* biome-ignore lint/correctness/noUnknownProperty: text-box is CSS Inline Layout Level 3 (Chromium 133+); Biome's property list predates it. */
+@supports (text-box: trim-both ex alphabetic) {
+	.sidebar-project-list .conversation-row-title,
+	.sidebar-recent-list .conversation-row-title {
+		/* biome-ignore lint/correctness/noUnknownProperty: see above. */
+		text-box: trim-both ex alphabetic;
+		padding-block: 0.4em;
+	}
+}
+
+.sidebar-project-list .conversation-row-state,
+.sidebar-recent-list .conversation-row-state {
+	min-width: 28px;
+	justify-content: flex-end;
+}
+
+.sidebar-project-list .conversation-age,
+.sidebar-recent-list .conversation-age {
+	opacity: 0;
+	/* Appears and disappears with the hover buttons' slot, in the same frame. */
+	transition: none;
+}
+
+.sidebar-project-list .sidebar-conversation-button:hover .conversation-age,
+.sidebar-project-list .sidebar-conversation-button:focus-visible .conversation-age,
+.sidebar-recent-list .sidebar-conversation-button:hover .conversation-age,
+.sidebar-recent-list .sidebar-conversation-button:focus-visible .conversation-age {
+	opacity: 1;
+}
+.sidebar-recents {
+	padding-bottom: 16px;
+}
+/* The archive button closes the Recents heading on the right, in the Projects "+" button's place. */
+.sidebar-recents-head {
+	justify-content: space-between;
+}
+.sidebar-recents-head .sidebar-section-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+}
+.sidebar-recents-head .sidebar-archive-toggle {
+	flex: none;
+	color: var(--sidebar-muted-foreground);
+}
+.sidebar-recents-head .sidebar-archive-toggle[aria-pressed="true"] {
+	background: var(--sidebar-row-active);
+	color: var(--sidebar-foreground);
+}
+/* The heading and the list arrive from the side the person is moving to; the first paint is still. */
+.sidebar-recents-label {
+	display: inline-block;
+}
+.sidebar-recents[data-swapped] .sidebar-recents-label {
+	animation: sidebar-heading-forward var(--dur-base) var(--ease-out) both;
+}
+.sidebar-recents[data-swapped] .sidebar-recents-label[data-direction="back"] {
+	animation-name: sidebar-heading-back;
+}
+.sidebar-recents[data-swapped] .sidebar-recents-body {
+	animation: sidebar-list-in var(--dur-base) var(--ease-out) both;
+}
+.sidebar-recents-body:focus {
+	outline: none;
+}
+@keyframes sidebar-heading-forward {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+@keyframes sidebar-heading-back {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+}
+@keyframes sidebar-list-in {
+	from {
+		opacity: 0;
+	}
+}
+.sidebar-archived-row .sidebar-conversation-button {
+	cursor: default;
+}
+/* Placeholder rows keep the height of a conversation row, so the list does not jump when it arrives. */
+.sidebar-archive-loading {
+	display: block;
+}
+.sidebar-archive-placeholder {
+	display: flex;
+	align-items: center;
+	height: var(--frame-row-height);
+	padding: 0 var(--frame-row-padding);
+}
+.sidebar-archive-placeholder::before {
+	content: "";
+	height: 10px;
+	width: 55%;
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--sidebar-muted-foreground) 22%, transparent);
+	animation: sidebar-skeleton-pulse 1.4s ease-in-out infinite, var(--placeholder-reveal);
+}
+.sidebar-archive-failure {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+}
+.sidebar-archive-failure .sidebar-empty-note {
+	padding: 4px 8px;
+}
+.sidebar-list-disclosure > button {
+	width: 100%;
+	height: var(--frame-row-height);
+	padding: 0 var(--frame-row-padding) 0
+		calc(var(--frame-row-padding) + var(--frame-icon-slot) + var(--frame-row-gap));
+	border-radius: var(--frame-row-radius);
+	color: var(--sidebar-muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--dur-quick) var(--ease-out), color var(--dur-quick)
+		var(--ease-out);
+}
+
+.sidebar-list-disclosure > button:hover {
+	background: var(--sidebar-row-hover);
+	color: var(--sidebar-foreground);
+}
+
+.sidebar-list-disclosure > button:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .sidebar-recents[data-swapped] .sidebar-recents-label,
+	:root:not([data-motion="full"]) .sidebar-recents[data-swapped] .sidebar-recents-body {
+		animation: none;
+	}
+	:root:not([data-motion="full"]) .sidebar-archive-placeholder::before {
+		animation: var(--placeholder-reveal-still) !important;
+	}
+	:root:not([data-motion="full"]) .sidebar-project-heading,
+	:root:not([data-motion="full"]) .sidebar-project-list .sidebar-conversation-button,
+	:root:not([data-motion="full"]) .sidebar-project-list .conversation-age,
+	:root:not([data-motion="full"]) .sidebar-recent-list .sidebar-conversation-button,
+	:root:not([data-motion="full"]) .sidebar-recent-list .conversation-age,
+	:root:not([data-motion="full"]) .sidebar-list-disclosure > button,
+	:root:not([data-motion="full"]) .sidebar-project-heading .project-row,
+	:root:not([data-motion="full"]) .sidebar-project-folder > svg,
+	:root:not([data-motion="full"]) .sidebar-project-group > .sidebar-project-panel {
+		transition: none;
+	}
+}
+
+/* A terminal row sits with the conversations: the same row, led by the engine's mark or a prompt. */
+.sidebar-terminal-mark {
+	color: var(--sidebar-icon-color);
+}
+.sidebar-terminal-mark svg {
+	width: 14px;
+	height: 14px;
+}
+.sidebar-terminal-item[data-ended] .conversation-row-title {
+	opacity: 0.5;
+}
+
+/*
+ * Same grid as an ordinary project row: the folder glyph in the toggle's 28px column, then the name
+ * at 13px. The warning and the buttons sit under the name, in the muted style, aligned to its start.
+ */
+.sidebar-project-missing {
+	--missing-name-start: calc(var(--frame-label-start) - var(--frame-row-inset));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 8px;
+	padding: 0 var(--frame-row-padding) 4px 0;
+	border-radius: var(--frame-row-radius);
+}
+.sidebar-project-missing-name {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	gap: var(--frame-row-gap);
+	min-width: 0;
+	height: var(--frame-row-height);
+	/* The glyph sits in the same 16px slot as an ordinary row's, so the name starts where theirs does. */
+	padding: 0 var(--frame-row-padding);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	color: var(--sidebar-muted-foreground);
+}
+.sidebar-project-missing-name svg {
+	flex: none;
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+}
+.sidebar-project-missing-note {
+	flex: 1 1 100%;
+	margin: 0;
+	padding-left: var(--missing-name-start);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	color: var(--sidebar-muted-foreground);
+}
+.sidebar-project-missing-actions {
+	display: flex;
+	gap: 4px;
+	margin-top: 4px;
+	padding-left: var(--missing-name-start);
+}
+/* One entry point for adding a project, on the Projects heading. */
+.sidebar-section-heading {
+	justify-content: space-between;
+}
+.sidebar-section-heading .sidebar-add-project,
+.sidebar-section-heading .sidebar-open-project {
+	flex: none;
+	color: var(--sidebar-muted-foreground);
+}
+.sidebar-empty-note {
+	margin: 0;
+	padding: 4px 16px 8px;
+	color: var(--sidebar-muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+/* A note under the Recents heading starts where the row titles do: the row's padding, icon slot and gap. */
+.sidebar-recents-body .sidebar-empty-note {
+	padding-inline: calc(var(--frame-label-start) - var(--frame-row-inset)) var(--frame-row-padding);
+}
+/* The project a Recents row belongs to, so the same title in two projects is two rows. */
+.conversation-row-project {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 38%;
+	overflow: hidden;
+	color: var(--sidebar-muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* With no project yet the section offers the same Add new project choice as the + beside its title, as a row. */
+.sidebar-navigation .sidebar-add-project-row,
+.sidebar-project-navigation .sidebar-add-project-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--frame-row-gap);
+	width: 100%;
+	height: var(--frame-row-height);
+	padding: 0 var(--frame-row-padding);
+	border-radius: var(--frame-row-radius);
+	color: var(--sidebar-muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.sidebar-add-project-row svg {
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+}
+
+/*
+ * Section titles: the Projects heading and the Recents heading are one band, 28 high, the text on the
+ * left edge of the rows' icon slot, 22 under the row above and 4 above the first row under it. A day
+ * heading inside the Recents list is a smaller band of the same column (the list's motion treats it
+ * like any row; the list's own 1 between items is taken off its margins) but quiet: small, muted, no hover. It is 22 high, 8 under the last row of the group
+ * above and 2 above its first row; the first one sits right under the section title, so it takes no
+ * extra space above. Conversation rows of both lists are 28 high, 1 apart, so the day groups read as
+ * one compact list.
+ */
+.sidebar-section-head,
+.sidebar-recents-head,
+.sidebar-day-heading {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: var(--frame-title-band);
+	margin: var(--frame-title-before) 0 var(--frame-title-after);
+	padding: 0 var(--frame-row-action-inset) 0 var(--frame-row-padding);
+}
+.sidebar-day-heading {
+	height: var(--frame-day-band);
+	margin-block: calc(var(--frame-day-before) - var(--frame-thread-space))
+		calc(var(--frame-day-after) - var(--frame-thread-space));
+}
+.sidebar-day-heading:first-child {
+	margin-top: 0;
+}
+.sidebar-day-heading > h3 {
+	margin: 0;
+	font-size: var(--text-caption);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-caption);
+	color: var(--sidebar-muted-foreground);
+}
+
+.sidebar-attention-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex: none;
+}
+.sidebar-attention-button .sidebar-section-attention {
+	margin: 0;
+}
+.sidebar[data-selecting] [data-session-id] > .sidebar-conversation-button {
+	padding-inline-start: 24px;
+}
+.sidebar-selection-checkbox {
+	position: absolute;
+	z-index: 1;
+	inset-inline-start: 6px;
+	top: 50%;
+	transform: translateY(-50%);
+	accent-color: var(--primary);
+}
+.sidebar-selection-bar {
+	min-inline-size: 0;
+	border: 0;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	flex: none;
+	padding: 4px 8px;
+	border-top: 1px solid var(--sidebar-border);
+	font-size: var(--text-caption);
+}
+
+/* A project made in the app shows its own icon on a small square tile where a folder shows the folder glyph. */
+.sidebar-project-tile {
+	display: grid;
+	place-items: center;
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+	flex: none;
+	border-radius: var(--radius-chip);
+	background: color-mix(in srgb, var(--sidebar-icon-color) 14%, transparent);
+}
+
+.sidebar-project-threads {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+}
+
+.sidebar-project-needs-you {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--warning-foreground, currentColor);
+}

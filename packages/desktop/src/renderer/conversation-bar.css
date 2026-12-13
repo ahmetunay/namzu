@@ -1,0 +1,206 @@
+/* The bar above a conversation: the frame's header height, title and project on the left, read-out and buttons on the right. */
+.conversation-bar {
+	display: flex;
+	align-items: center;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	gap: 8px;
+	container: conversation-bar / inline-size;
+}
+.conversation-bar-title {
+	/* The title takes the room its text needs; only a bar too narrow for it makes it give way. */
+	flex: 0 1 auto;
+	/* A floor, so a squeeze never leaves "New c…": the project label is gone before this is reached. */
+	min-width: min(100%, 96px);
+	/* 6px of padding on each side is the room the hover shape needs; the margin gives it back. */
+	margin: 0 -6px;
+	padding: 0 6px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-interface);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-interface);
+	color: var(--foreground);
+}
+.conversation-bar-title-text {
+	position: relative;
+	isolation: isolate;
+	display: block;
+	max-width: 100%;
+	min-height: 24px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	line-height: 24px;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: text;
+	-webkit-app-region: no-drag;
+}
+/* The hover and focus shape reach 6px past the text on each side without adding to its width. */
+.conversation-bar-title-text::before {
+	content: "";
+	position: absolute;
+	inset: 0 -6px;
+	z-index: -1;
+	border-radius: var(--control-radius);
+	pointer-events: none;
+}
+.conversation-bar-title-text:hover::before {
+	background: var(--accent);
+}
+.conversation-bar-title-text:focus-visible {
+	outline: none;
+}
+.conversation-bar-title-text:focus-visible::before {
+	box-shadow: var(--focus-ring);
+}
+.conversation-bar-title[data-editing] {
+	flex: 0 1 280px;
+	overflow: visible;
+}
+.conversation-bar-rename {
+	width: 100%;
+	min-width: 0;
+	height: 24px;
+	padding: 0 6px;
+	border: 1px solid var(--ring, var(--primary));
+	border-radius: var(--control-radius);
+	background: var(--background);
+	color: var(--foreground);
+	font: inherit;
+	outline: none;
+	-webkit-app-region: no-drag;
+}
+.conversation-bar-title ~ .conversation-actions-trigger,
+.conversation-bar-chevron {
+	flex: none;
+	-webkit-app-region: no-drag;
+}
+.conversation-bar-project {
+	/* The folder name gives way before the title does. */
+	flex: 0 100 auto;
+	min-width: 0;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	color: var(--muted-foreground);
+}
+.conversation-bar-spacer {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.conversation-bar-buttons {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--frame-bar-gap);
+	-webkit-app-region: no-drag;
+}
+/* Every button in the bar is 28px, whatever size class its own component asks for. */
+.conversation-bar-buttons > button,
+.conversation-bar-buttons .conversation-header-actions > button,
+.conversation-bar-buttons .conversation-header-actions > [data-slot="button"] {
+	width: var(--frame-control-size);
+	height: var(--frame-control-size);
+}
+.conversation-bar-buttons .conversation-header-actions {
+	gap: var(--frame-bar-gap);
+}
+.conversation-bar-button {
+	position: relative;
+	-webkit-app-region: no-drag;
+}
+/* The pane buttons: 24 square, 30 apart, and a thin divider after Session (4 more). Open is a filled
+   rounded square behind the icon. */
+.pane-buttons {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	-webkit-app-region: no-drag;
+}
+.pane-buttons > button,
+.pane-buttons > .conversation-header-button,
+.pane-buttons > [data-slot="button"] {
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-chip);
+	padding: 0;
+	-webkit-app-region: no-drag;
+}
+.pane-button[data-open] {
+	background: color-mix(in srgb, var(--foreground) var(--panel-open-fill), transparent);
+	color: var(--foreground);
+}
+.pane-buttons-divider {
+	width: 1px;
+	height: 16px;
+	margin-inline: -1px;
+	background: var(--border);
+}
+/* A small figure on the corner of a button: how many changes, how many terminals. */
+.conversation-bar-count {
+	position: absolute;
+	top: 1px;
+	right: 0;
+	min-width: 13px;
+	padding: 0 3px;
+	border-radius: var(--radius-pill);
+	background: var(--accent);
+	color: var(--foreground);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-strong);
+	line-height: var(--leading-caption);
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+/* Narrow: the project gives way, well before the title is short of room (a title needs about 96 px, the chevron
+   and the buttons the rest). */
+/* With the Background tasks button there are six buttons: below this the gaps close up a little so the title keeps its room. */
+@container conversation-bar (max-width: 640px) {
+	.pane-buttons {
+		gap: 3px;
+	}
+}
+@container conversation-bar (max-width: 480px) {
+	.conversation-bar-project {
+		display: none;
+	}
+}
+/* The pane buttons fold into View options below PANE_FOLD_WIDTH (conversation-bar.tsx): in CSS, so the
+   frame that narrows the bar has them gone already. Before a conversation starts there is no View options. */
+@container conversation-bar (max-width: 327.98px) {
+	.pane-buttons[data-started] .pane-button-foldable {
+		display: none;
+	}
+}
+/* Keep room for the pane buttons and kept drafts before the panes move into View options. */
+@container conversation-bar (max-width: 380px) {
+	.conversation-bar-title {
+		min-width: min(100%, 48px);
+	}
+}
+/* The tile that stands before an open project's name: the project's own icon, not a folder. */
+.project-header-tile {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-chip);
+	background: var(--accent);
+}
+.project-header-tile + .conversation-bar-title {
+	margin-left: -2px;
+}

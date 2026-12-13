@@ -1,0 +1,322 @@
+/* The list and card pieces shared by the Plugins page and Settings, Plugins. */
+.plugins-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	margin-bottom: 24px;
+}
+.plugins-search {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+.plugins-chips {
+	flex: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+.plugins-item {
+	list-style: none;
+	border-bottom: 1px solid var(--border);
+	padding: 10px 0;
+}
+.plugins-item:last-child {
+	border-bottom-color: transparent;
+}
+.plugins-item[data-off] .customize-name {
+	color: var(--muted-foreground);
+}
+.plugins-item-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.plugins-item-main {
+	display: grid;
+	grid-template-columns: 36px minmax(0, 1fr);
+	align-items: center;
+	column-gap: 12px;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+.plugins-item-main:focus-visible,
+.plugins-card-main:focus-visible,
+.plugins-included-toggle:focus-visible,
+.plugins-show-all:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.plugins-included {
+	margin: 6px 0 0 48px;
+	min-width: 0;
+}
+.plugins-included-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: var(--text-small);
+	text-align: start;
+	cursor: pointer;
+}
+.plugins-included-toggle svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	transition: transform 150ms var(--motion-ease);
+}
+.plugins-included-toggle svg[data-open] {
+	transform: rotate(90deg);
+}
+.plugins-included-line {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.plugins-included-head {
+	color: var(--foreground);
+	margin-right: 4px;
+}
+.plugins-included-list {
+	margin: 6px 0 0 20px;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-small);
+}
+.plugins-included-list li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 3px 0;
+}
+.plugins-section + .plugins-section {
+	margin-top: 32px;
+}
+.plugins-section-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+.plugins-section-head .customize-group-heading {
+	margin: 0;
+}
+.plugins-show-all {
+	flex: none;
+	padding: 0 2px;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--foreground);
+	font: inherit;
+	font-size: var(--text-small);
+	cursor: pointer;
+}
+.plugins-show-all:hover {
+	color: var(--muted-foreground);
+}
+.plugins-list {
+	margin: 0;
+	padding: 0;
+}
+.plugins-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 40px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+@container customize (max-width: 640px) {
+	.plugins-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.plugins-card {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--border);
+}
+.plugins-card-main {
+	display: grid;
+	grid-template-columns: 36px minmax(0, 1fr);
+	align-items: start;
+	column-gap: 12px;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+.plugins-back {
+	margin-bottom: 16px;
+}
+.plugins-inactive-heading {
+	margin-top: 24px;
+}
+.plugins-settings-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+/*
+ * The Plugins page, laid out as one rhythm: a title line with its ⋯ at the far end; one toolbar row
+ * (a search that takes the free width, a segmented control, the filter, Add); a section head with
+ * Show all; rows with a 32 px tile, the name, and "badge · source" under it. The page sits in the shared
+ * Customize column (960 px at most, centred, 32 px side padding).
+ */
+.plugins-page-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 24px;
+}
+.plugins-page-head .customize-title {
+	margin: 0;
+}
+.plugins-toolbar {
+	flex-wrap: wrap;
+	row-gap: 8px;
+	column-gap: 10px;
+	margin-bottom: 28px;
+}
+.plugins-toolbar .plugins-search {
+	flex: 1 1 200px;
+	min-width: 160px;
+	max-width: none;
+	border-color: transparent;
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+}
+.plugins-toolbar .plugins-search:focus-within {
+	border-color: var(--muted-foreground);
+}
+.plugins-toolbar .plugins-chips {
+	display: flex;
+	gap: 0;
+	padding: 2px;
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+}
+.plugins-toolbar .plugins-chips .customize-tab {
+	height: 24px;
+	padding: 0 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-chip);
+	color: var(--foreground);
+	line-height: 22px;
+}
+.plugins-toolbar .plugins-chips .customize-tab:hover {
+	background: var(--sidebar-row-hover);
+}
+.plugins-toolbar .plugins-chips .customize-tab[data-active] {
+	border-color: var(--border);
+	background: var(--sidebar-row-active);
+}
+.plugins-toolbar .customize-sort {
+	flex: none;
+	margin-inline: 2px;
+}
+.plugins-toolbar .customize-add {
+	flex: none;
+	gap: 4px;
+	padding: 0 8px 0 12px;
+}
+.plugins-item {
+	padding: 11px 0;
+}
+.plugins-item-main {
+	grid-template-columns: 32px minmax(0, 1fr);
+}
+.plugins-item-main .customize-tile {
+	width: 32px;
+	height: 32px;
+}
+.plugins-item-main .customize-row-copy {
+	gap: 1px;
+}
+.plugins-item-main .customize-name {
+	font-weight: var(--weight-control);
+}
+.plugins-item .customize-row-sub {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+.plugins-item-badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+.plugins-item-badge::after {
+	content: "·";
+	margin: 0 6px;
+	color: var(--muted-foreground);
+}
+.plugins-item-source {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.plugins-included {
+	margin-left: 44px;
+}
+.plugins-show-all {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.plugins-show-all svg {
+	width: 14px;
+	height: 14px;
+}
+.plugins-page .plugins-section + .plugins-section .customize-group-heading {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	font-weight: var(--weight-control);
+}
+
+/* An included extension is a button: it opens that extension's own screen. */
+.plugins-included-open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+	text-align: left;
+}

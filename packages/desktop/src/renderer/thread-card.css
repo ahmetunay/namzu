@@ -1,0 +1,179 @@
+.sidebar-conversation-button .conversation-row-state {
+	width: 28px;
+	min-width: 28px;
+	flex: 0 0 28px;
+	justify-content: flex-end;
+}
+.sidebar-conversation-button .conversation-row-state:has(.thread-background-work) {
+	width: 42px;
+	min-width: 42px;
+	flex-basis: 42px;
+}
+.thread-background-work {
+	display: inline-grid;
+	place-items: center;
+	width: 12px;
+	height: 12px;
+	flex: none;
+	font-size: var(--text-caption);
+	font-weight: var(--weight-strong);
+	line-height: 1;
+	color: var(--sidebar-muted-foreground);
+}
+.thread-background-work svg {
+	width: 12px;
+	height: 12px;
+}
+.thread-background-work[data-background-work="attention"] {
+	color: var(--warning-foreground);
+}
+.sidebar-conversation-button .conversation-age {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/*
+ * The row's button is the only thing in flow inside its <li>. As an inline-block it sat on the
+ * <li>'s text baseline, so the <li> was as tall as the button plus whatever the line's strut needed
+ * below it (0.875px once the title was trimmed, 0 by luck before). The hover glyphs are centred
+ * on the <li>, so that sliver moved them off the button's middle. A block button makes the <li>
+ * exactly the row.
+ */
+.sidebar-thread-item > .sidebar-conversation-button {
+	display: block;
+}
+/*
+ * The hover buttons sit over the row's state slot, and the two never share a frame: both
+ * switch on the same selectors with no transition, so one is always showing and never both.
+ */
+.sidebar-thread-actions {
+	position: absolute;
+	/*
+	 * The 24px button ends 4 inside the row's end, so its glyph's centre is 16px in. Every mark in the
+	 * state slot is centred on that same line (the rules below), so the close or archive glyph
+	 * lands exactly where the dot it replaces was.
+	 */
+	right: var(--frame-row-action-inset);
+	/* Centred by the row's own height, not by a transform, so no row height or zoom moves it. */
+	top: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	gap: 0;
+	visibility: hidden;
+}
+.sidebar-thread-action {
+	transition: none;
+}
+/*
+ * A conversation's state mark (running, unread, error, approval) is not in this slot: it sits in
+ * the row's 16px icon slot on the left, centred there, where the row's padding puts it at x 16. What
+ * stays on the right is the age, and a terminal's badge. The state slot ends 10px inside the row, so
+ * a badge w px wide has its centre 10 + w/2 from the edge, and the hover glyph's centre is 16px from
+ * it: the 8px terminal dot gets margin-right: 16 - 10 - 4 = 2px.
+ */
+.sidebar-thread-item .conversation-row-state > .terminal-badge {
+	margin-right: 2px;
+}
+.sidebar-thread-item:hover .sidebar-thread-actions,
+.sidebar-thread-item:has(:focus-visible) .sidebar-thread-actions,
+.sidebar-thread-item[data-menu-open] .sidebar-thread-actions {
+	visibility: visible;
+}
+.sidebar-thread-item[data-removable]:hover .conversation-row-state,
+.sidebar-thread-item[data-removable]:has(:focus-visible) .conversation-row-state,
+.sidebar-thread-item[data-removable][data-menu-open] .conversation-row-state {
+	visibility: hidden;
+}
+/*
+ * The buttons own the row's right edge: `--thread-actions-w` wide (the end inset and one 24px button per action). On
+ * hover the project chip, the state slot and the pin mark step aside (they are hidden, so the
+ * title keeps its place), and the whole row's content fades out before the first button. The mask
+ * is on the row, not the title, so it is measured from the row's edge, where the buttons are, and
+ * does not depend on how wide the chip or the state slot happens to be.
+ */
+.sidebar-thread-item[data-removable] {
+	--thread-action-size: var(--frame-row-action);
+	--thread-actions-w: calc(var(--frame-row-action-inset) + var(--thread-action-size));
+}
+.sidebar-thread-item[data-action-count="2"] {
+	--thread-actions-w: calc(var(--frame-row-action-inset) + 2 * var(--thread-action-size));
+}
+.sidebar-thread-action {
+	width: var(--thread-action-size, var(--frame-row-action));
+	height: var(--thread-action-size, var(--frame-row-action));
+}
+.sidebar-thread-item[data-removable]:hover .conversation-row-project,
+.sidebar-thread-item[data-removable]:has(:focus-visible) .conversation-row-project,
+.sidebar-thread-item[data-removable][data-menu-open] .conversation-row-project {
+	visibility: hidden;
+}
+.sidebar-thread-item[data-removable]:hover .conversation-row,
+.sidebar-thread-item[data-removable]:has(:focus-visible) .conversation-row,
+.sidebar-thread-item[data-removable][data-menu-open] .conversation-row {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		#000 calc(100% - var(--thread-actions-w) - 16px),
+		transparent calc(100% - var(--thread-actions-w) - 4px)
+	);
+	mask-image: linear-gradient(
+		to right,
+		#000 calc(100% - var(--thread-actions-w) - 16px),
+		transparent calc(100% - var(--thread-actions-w) - 4px)
+	);
+}
+.sidebar-thread-item[data-removable]:hover .conversation-row-pin,
+.sidebar-thread-item[data-removable]:has(:focus-visible) .conversation-row-pin,
+.sidebar-thread-item[data-removable][data-menu-open] .conversation-row-pin {
+	visibility: hidden;
+}
+@media (hover: none) {
+	.sidebar-thread-actions {
+		visibility: visible;
+	}
+	.sidebar-thread-item[data-removable] .conversation-row-state {
+		visibility: hidden;
+	}
+}
+.thread-running-indicator {
+	display: block;
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--sidebar-muted-foreground);
+	animation: thread-running-turn 1s linear infinite;
+}
+@keyframes thread-running-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .thread-running-indicator {
+		animation: none;
+	}
+}
+.conversation-row-pin {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	/* After the title, so a pinned row's label stays aligned with its siblings. */
+	color: var(--sidebar-muted-foreground);
+}
+
+/*
+ * A finished turn nobody has looked at: an 8px dot in the state slot, where the age was, and a
+ * firmer title. The dot is not the only cue: it carries the name "New reply" for assistive tech.
+ */
+.thread-unread-dot {
+	display: block;
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-pill);
+	background: var(--primary);
+}
+.sidebar-thread-item[data-status="unread"] .conversation-row-title {
+	font-weight: var(--weight-strong);
+}

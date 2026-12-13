@@ -1,0 +1,616 @@
+/* The approval is one card sitting directly above the box: 12px corners, a 1px ring, the panel fill,
+   8px of air between them and no surface behind both. Inside, 16 of padding; a band across the top
+   (48 high, a faint fill) holds the question; the path has a row of its own 10 under the band; the preview
+   is a framed block 16 under that; the footer is 24 under the last of them and its buttons end 16 from the
+   card's right and bottom edges. Every number is an --ask-* token in theme.css. */
+.approval-surface {
+	min-width: 0;
+	margin: 0 0 8px;
+}
+.approval-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	padding: var(--ask-pad);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--card);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+/* What follows the band keeps 12 between its parts; the path, the block and the footer set their own. */
+.approval-card > :not(.approval-head) {
+	margin-top: 12px;
+}
+.approval-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	height: var(--ask-band);
+	margin: calc(-1 * var(--ask-pad)) calc(-1 * var(--ask-pad)) 0;
+	padding-inline: var(--ask-pad);
+	border-radius: var(--ask-band-radius) var(--ask-band-radius) 0 0;
+	background: var(--ask-fill);
+}
+.approval-head-icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--warning-foreground);
+}
+.approval-title {
+	/* Inline text, not a flex row: a flex row reads to a screen reader as "Create a.txt ?". */
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-interface);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The path of the file, or the one line of the command: mono, all of it or cut in the middle. */
+.approval-card > .approval-path {
+	display: flex;
+	align-items: center;
+	height: var(--ask-path-height);
+	margin-top: var(--ask-path-gap);
+	padding-inline: var(--ask-path-pad);
+	border-radius: var(--ask-path-radius);
+	background: var(--ask-fill);
+	color: var(--foreground);
+	font-family: var(--font-mono);
+	font-size: var(--font-size-code);
+	line-height: var(--leading-code);
+}
+/* A command too long for the row: the framed block shows all of it, so this row only keeps measuring. */
+.approval-card > .approval-path[data-hidden] {
+	position: absolute;
+	left: var(--ask-pad);
+	right: var(--ask-pad);
+	margin: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+.approval-path-text {
+	position: relative;
+	display: block;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+.approval-path-probe {
+	position: absolute;
+	top: 0;
+	left: 0;
+	visibility: hidden;
+	white-space: pre;
+	pointer-events: none;
+}
+
+.approval-counts {
+	display: inline-flex;
+	flex: none;
+	gap: 6px;
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-variant-numeric: tabular-nums;
+}
+.approval-counts .changes-added {
+	color: var(--update-foreground);
+}
+.approval-counts .changes-removed {
+	color: var(--error-foreground);
+}
+.approval-count {
+	flex: none;
+	color: var(--muted-foreground);
+	font-variant-numeric: tabular-nums;
+}
+.approval-note {
+	margin: 0;
+	color: var(--muted-foreground);
+}
+/* Why the agent asks: one quiet sentence under the command, wrapping when the card is narrow. */
+.approval-cause {
+	overflow-wrap: anywhere;
+}
+/* What the command is for, in the model's words: the first thing read under the question. */
+.approval-headline {
+	margin: 0;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-interface);
+	overflow-wrap: anywhere;
+}
+/* The script a command runs: the honest note and the way to read it, wrapping together. */
+.approval-script {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 12px;
+}
+.approval-script-open {
+	flex: none;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--foreground);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.approval-entries {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+}
+.approval-entry {
+	display: grid;
+	grid-template-columns: minmax(72px, 28%) minmax(0, 1fr);
+	gap: 8px;
+}
+.approval-entry dt {
+	color: var(--muted-foreground);
+}
+.approval-entry dd {
+	margin: 0;
+	color: var(--foreground);
+	overflow-wrap: anywhere;
+}
+.approval-details {
+	color: var(--muted-foreground);
+}
+.approval-details summary {
+	width: fit-content;
+	cursor: pointer;
+	border-radius: var(--radius-chip);
+}
+.approval-details summary:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.approval-detail-group {
+	margin-top: 6px;
+}
+.approval-detail-title {
+	margin: 0 0 2px;
+	font-weight: var(--weight-strong);
+	color: var(--foreground);
+}
+.approval-details pre {
+	max-height: 140px;
+	margin: 6px 0 0;
+	padding: 8px;
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	background: var(--muted);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.approval-card > .approval-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px var(--ask-button-gap);
+	min-height: var(--ask-button);
+	margin-top: var(--ask-foot-gap);
+}
+/* What the kernel knows about where this runs; the buttons sit to its right. */
+.approval-fact {
+	flex: 1 1 140px;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.approval-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px var(--ask-button-gap);
+	margin-left: auto;
+}
+.approval-note-field {
+	flex: 1;
+	min-width: 0;
+	height: 28px;
+	padding: 0 10px;
+	border: 1px solid var(--input);
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--foreground);
+	font: inherit;
+}
+.approval-note-field::placeholder {
+	color: var(--placeholder);
+}
+.approval-note-field:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.approval-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--ask-button);
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--ask-button-radius);
+	background: var(--ask-quiet);
+	color: var(--foreground);
+	font: inherit;
+	font-size: var(--text-small);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-small);
+	cursor: pointer;
+	transition: background-color 120ms var(--motion-ease);
+}
+.approval-button:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--foreground) 22%, transparent);
+}
+.approval-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.approval-button:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+/* The key that answers from anywhere in the card, drawn at the end of the button it belongs to. */
+.approval-key {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ask-chip-height);
+	margin-left: var(--ask-chip-gap);
+	padding: 0 4px;
+	border: 1px solid currentColor;
+	border-radius: var(--ask-chip-radius);
+	font-family: inherit;
+	font-size: var(--text-caption);
+	font-weight: var(--weight-text);
+	line-height: var(--leading-caption);
+	opacity: 0.7;
+}
+.approval-icon-button {
+	gap: 4px;
+	padding: 0 8px;
+	color: var(--muted-foreground);
+}
+.approval-icon-button svg {
+	width: 14px;
+	height: 14px;
+}
+.approval-icon-button[aria-pressed="true"] {
+	background: var(--accent);
+	color: var(--foreground);
+}
+/* Refusing is an ordinary answer, not an error: the quiet fill and the normal text colour. */
+.approval-button[data-tone="reject"] {
+	color: var(--foreground);
+}
+.approval-button[aria-disabled="true"] {
+	opacity: 0.5;
+	cursor: default;
+}
+.approval-button[data-tone="accept"][aria-disabled="true"]:hover {
+	background: var(--message-action);
+}
+/* Accept is the one filled button: the answer that lets the action go ahead. */
+.approval-button[data-tone="accept"] {
+	background: var(--message-action);
+	color: var(--message-action-foreground);
+}
+.approval-button[data-tone="accept"]:hover:not(:disabled) {
+	background: var(--message-action-hover);
+}
+/* The lasting yes: its label, a hairline, and a square part that opens what it covers. One control, 28 high. */
+.approval-split {
+	display: inline-flex;
+	align-items: center;
+	height: var(--ask-button);
+	border-radius: var(--ask-button-radius);
+	background: var(--ask-quiet);
+}
+.approval-split .approval-button {
+	background: transparent;
+}
+.approval-split .approval-button:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.approval-split-label {
+	border-radius: var(--ask-button-radius) 0 0 var(--ask-button-radius);
+}
+.approval-split-divider {
+	flex: none;
+	width: 1px;
+	height: var(--ask-split-divider);
+	background: color-mix(in srgb, var(--foreground) 24%, transparent);
+}
+.approval-split-more {
+	width: var(--ask-button);
+	padding: 0;
+	border-radius: 0 var(--ask-button-radius) var(--ask-button-radius) 0;
+}
+.approval-split-more svg {
+	width: 16px;
+	height: 16px;
+}
+.approval-menu-scope {
+	max-width: 260px;
+	margin: 0;
+	padding: 4px 8px 6px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+
+.approval-cut-note {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+
+/* A fact the request carries about what saying yes would do, straight after the question. */
+.approval-flag {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	margin: 0;
+	color: var(--warning-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.approval-flag svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+}
+
+/* The first rows of the change or the command, framed: a 1px edge, 8 corners, 6 of air above the first row
+   and under the last; the rest is one click away. Rows are 20 high; a changed row has a 6px bar at its left
+   (solid for an added row, hatched in 2px stripes for a removed one) and a tint of its colour. */
+.approval-card > .approval-box {
+	position: relative;
+	overflow: hidden;
+	margin-top: var(--ask-preview-gap);
+	border: 1px solid var(--border);
+	border-radius: var(--ask-preview-radius);
+	background: var(--code-background);
+	color: var(--code-foreground);
+	font-family: var(--font-mono);
+	font-size: var(--font-size-code);
+	line-height: var(--leading-code);
+}
+/* A `sed -i` shown as what it changes: a note, then per file its name and count over the same framed rows. */
+.approval-sed {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 6px;
+}
+.approval-sed-file {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 4px;
+}
+.approval-sed-head {
+	display: flex;
+	min-width: 0;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 0;
+}
+.approval-sed-path {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--foreground);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.approval-sed-count {
+	flex: none;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.approval-sed .approval-box {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--ask-preview-radius);
+	background: var(--code-background);
+	color: var(--code-foreground);
+	font-family: var(--font-mono);
+	font-size: var(--font-size-code);
+	line-height: var(--leading-code);
+}
+.approval-box[data-prose] {
+	font-family: inherit;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.approval-more-button {
+	display: grid;
+	width: 24px;
+	height: 24px;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--muted-foreground);
+	cursor: pointer;
+}
+.approval-more-button:hover,
+.approval-more-button[data-popup-open] {
+	background: var(--accent);
+	color: var(--foreground);
+}
+.approval-more-button:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: var(--focus-ring);
+}
+.approval-more-button svg {
+	width: 16px;
+	height: 16px;
+}
+.approval-spacer {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.approval-head-more {
+	flex: none;
+}
+
+.approval-menu .approval-menu-check {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.approval-preview,
+.approval-full {
+	min-width: 0;
+}
+.approval-full {
+	max-height: min(60vh, 420px);
+	overflow: auto;
+	scrollbar-width: thin;
+}
+.approval-full:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.approval-rows {
+	padding: var(--ask-preview-air) 0;
+}
+.approval-row {
+	position: relative;
+	display: flex;
+	min-height: var(--ask-row);
+	white-space: pre;
+}
+.approval-rows[data-wrap] .approval-row {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+/* The number ends 28 in from the block's left edge, the sign has the room up to 50, the code starts there. */
+.approval-row-line {
+	flex: none;
+	width: var(--ask-line-end);
+	color: var(--muted-foreground);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+.approval-row-sign {
+	flex: none;
+	width: calc(var(--ask-code-start) - var(--ask-line-end));
+	color: var(--muted-foreground);
+	text-align: center;
+}
+/* A row with no number (a command, a message) starts its text 16 in. */
+.approval-row:not(:has(.approval-row-line)) .approval-row-sign {
+	width: 16px;
+	padding-left: 0;
+	margin-left: 16px;
+	text-align: left;
+}
+.approval-box[data-prose] .approval-row-sign {
+	display: none;
+}
+.approval-box[data-prose] .approval-row-text {
+	padding-left: 16px;
+}
+.approval-row-text {
+	min-width: 0;
+	flex: 1;
+	padding-right: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.approval-rows[data-wrap] .approval-row-text {
+	overflow: visible;
+}
+.approval-row[data-kind="add"] {
+	background: color-mix(in srgb, var(--diff-addition) var(--ask-tint), var(--background));
+}
+.approval-row[data-kind="remove"] {
+	background: color-mix(in srgb, var(--diff-deletion) var(--ask-tint), var(--background));
+}
+.approval-row:is([data-kind="add"], [data-kind="remove"])::before {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: var(--ask-bar);
+}
+.approval-row[data-kind="add"]::before {
+	background: var(--diff-addition);
+}
+.approval-row[data-kind="remove"]::before {
+	background: repeating-linear-gradient(
+		135deg,
+		var(--diff-deletion) 0 var(--ask-stripe),
+		transparent var(--ask-stripe) calc(2 * var(--ask-stripe))
+	);
+}
+/* Muted text on a tinted row would fall under 4.5:1 in the light theme, so its numbers read in the full text colour. */
+.approval-row:is([data-kind="add"], [data-kind="remove"]) .approval-row-line {
+	color: var(--foreground);
+}
+.approval-row[data-kind="add"] .approval-row-sign {
+	color: var(--update-foreground);
+}
+.approval-row[data-kind="remove"] .approval-row-sign {
+	color: var(--error-foreground);
+}
+.approval-showall {
+	display: block;
+	width: 100%;
+	height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-top: 1px solid var(--border);
+	background: transparent;
+	color: var(--foreground);
+	font-family: var(--font-sans, inherit);
+	font-size: var(--text-caption);
+	line-height: 24px;
+	text-align: right;
+	text-decoration: underline;
+	text-decoration-color: var(--muted-foreground);
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.approval-showall:hover {
+	background: var(--accent);
+}
+.approval-showall:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}

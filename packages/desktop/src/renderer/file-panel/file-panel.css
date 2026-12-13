@@ -1,0 +1,793 @@
+/* A panel's header: 44 high with a 1px line under it, the title 20 in, controls 28 square and 4 apart,
+   the last 8 from the edge. */
+.section-heading.panel-heading {
+	padding: 0 var(--panel-control-inset) 0 var(--panel-title-inset);
+	gap: var(--panel-control-gap);
+}
+.panel-tab-strip {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.panel-tab-list {
+	display: flex;
+	min-width: 0;
+}
+/* Only the tabs scroll; the "+" and the panel buttons stay within reach. */
+.panel-tab-scroll {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	/* Room for the last tab's close button inside the scroller's own box; the first tab starts on the title's
+	   20, so nothing is added before it. */
+	padding-inline: 0 2px;
+	scroll-padding-inline: 0 2px;
+}
+/* A soft edge says there are more tabs out of sight, only on the side that has them. */
+.panel-tab-scroll[data-overflow-start] {
+	mask-image: linear-gradient(to right, transparent 0, #000 12px);
+}
+.panel-tab-scroll[data-overflow-end] {
+	mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent 100%);
+}
+.panel-tab-scroll[data-overflow-start][data-overflow-end] {
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 12px,
+		#000 calc(100% - 12px),
+		transparent 100%
+	);
+}
+.panel-tab-scroll::-webkit-scrollbar {
+	display: none;
+}
+/* Tabs give up width before the strip has to scroll. */
+.panel-tab-scroll > .panel-tab {
+	flex: 0 1 auto;
+	min-width: 112px;
+}
+/* Changes and Activity keep their whole name; only file tabs give way. */
+.panel-tab-scroll > .panel-tab:not([data-kind="file"]) {
+	flex: none;
+}
+.panel-tab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	max-width: 220px;
+	height: 28px;
+	/* A transparent border keeps the active tab from shifting its neighbours. */
+	border: 1px solid transparent;
+	border-radius: var(--radius-control);
+	color: var(--muted-foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+}
+.panel-tab:hover {
+	background: var(--accent);
+	color: var(--foreground);
+}
+.panel-tab[data-active] {
+	border-color: var(--border);
+	background: var(--card);
+	color: var(--foreground);
+}
+.panel-tab-name {
+	display: inline-flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 100%;
+	padding: 0 2px 0 8px;
+	border-radius: var(--radius-chip);
+}
+.panel-tab-name svg,
+.panel-tab-close svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+.panel-tab-name span:not(.panel-tab-badge) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.panel-tab-badge {
+	flex: none;
+	min-width: 16px;
+	padding: 0 5px;
+	border-radius: var(--radius-control);
+	background: var(--secondary);
+	color: var(--secondary-foreground, var(--foreground));
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+	line-height: var(--leading-caption);
+	text-align: center;
+}
+.panel-tab-badge[data-attention] {
+	background: var(--warning-surface, var(--warning));
+	color: var(--warning-foreground);
+}
+.panel-tab-close {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	margin-right: 3px;
+	border-radius: var(--radius-chip);
+	opacity: 0;
+}
+.panel-tab:hover .panel-tab-close,
+.panel-tab[data-active] .panel-tab-close,
+.panel-tab:focus-within .panel-tab-close,
+.panel-tab-close:focus-visible {
+	opacity: 1;
+}
+/* An inactive tab gives its name the whole width; the x lies over the right end on hover. */
+.panel-tab:not([data-active]) .panel-tab-close {
+	position: absolute;
+	top: 3px;
+	right: 2px;
+	background: var(--accent);
+}
+.panel-tab:not([data-active]) .panel-tab-name {
+	padding-right: 8px;
+}
+/* A tab with no close button (a fixed pane tab) keeps the same room after its name as before it. */
+.panel-tab-name:last-child {
+	padding-right: 8px;
+}
+.panel-tab-close:hover {
+	background: var(--secondary);
+}
+.conversation-actions-popup.panel-add-popup {
+	min-width: 168px;
+	width: max-content;
+}
+.panel-tab-name:focus-visible,
+.panel-tab-close:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.panel-tab-add[data-active],
+.panel-tab-add[data-popup-open] {
+	background: var(--accent);
+	color: var(--foreground);
+}
+.panel-strip-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--panel-control-gap);
+	margin-left: auto;
+}
+/* The buttons in a panel's header are 28 square, whichever size class their component asks for. */
+.panel-heading .panel-tab-add,
+.panel-heading .panel-strip-actions > button {
+	width: var(--frame-control-size);
+	height: var(--frame-control-size);
+}
+/* Every tab closed: three quiet ways back in. */
+.panel-empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding: 24px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.panel-empty-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+}
+
+.file-panel {
+	container-type: inline-size;
+	container-name: file-panel;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	position: relative;
+}
+.file-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex: none;
+	padding: 8px 12px;
+}
+.file-toolbar-hint {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.file-toolbar-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+.file-breadcrumb {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+	height: 30px;
+	padding: 0 6px;
+	border-radius: var(--radius-pill);
+	background: var(--secondary);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	overflow: hidden;
+}
+.file-crumb-item {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+}
+.file-crumb-gap {
+	display: none;
+	color: var(--muted-foreground);
+}
+.file-crumb-item svg {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+}
+.file-crumb {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 12ch;
+	padding: 2px 6px;
+	border-radius: var(--radius-pill);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+}
+.file-crumb:hover {
+	color: var(--foreground);
+}
+.file-crumb:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.file-crumb-current {
+	flex: 0 1 auto;
+	/* The file name is what the person came for; folders give way first. */
+	min-width: min(12ch, 100%);
+	padding: 2px 6px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--weight-strong);
+}
+.open-in {
+	display: inline-flex;
+	align-items: center;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-pill);
+	overflow: hidden;
+}
+.open-in-main {
+	border-radius: 0;
+	gap: 6px;
+}
+.open-in-more {
+	border-radius: 0;
+	width: 22px;
+}
+
+.file-panel-body {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+.file-panel-main {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+	scrollbar-gutter: stable;
+}
+.file-view-note {
+	display: grid;
+	justify-items: center;
+	gap: 10px;
+	padding: 40px 24px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: center;
+}
+.file-view-note p {
+	margin: 0;
+}
+
+/* Document */
+.file-document {
+	position: relative;
+	max-width: 52rem;
+	margin: 0 auto;
+	padding: 4px 24px 40px;
+}
+.file-document-copy {
+	position: absolute;
+	top: 0;
+	right: 14px;
+}
+.file-document-copy-row {
+	display: flex;
+	justify-content: flex-end;
+	padding: 0 12px 4px;
+}
+.file-metadata {
+	margin: 0 0 20px;
+	padding: 10px 12px;
+	border-radius: var(--radius-control);
+	background: var(--secondary);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.file-metadata h3 {
+	margin: 0 0 8px;
+	font-family: var(--font-sans);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-strong);
+}
+.file-metadata dl {
+	display: grid;
+	grid-template-columns: fit-content(30%) minmax(0, 1fr);
+	gap: 4px 12px;
+	margin: 0;
+	max-height: 20rem;
+	overflow: auto;
+	/* Shadows that appear only while there is more to scroll to. */
+	background: linear-gradient(var(--secondary) 30%, transparent) center top,
+		linear-gradient(transparent, var(--secondary) 70%) center bottom,
+		radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 18%), transparent) center top,
+		radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 18%), transparent) center bottom;
+	background-repeat: no-repeat;
+	background-size: 100% 24px, 100% 24px, 100% 8px, 100% 8px;
+	background-attachment: local, local, scroll, scroll;
+}
+.file-metadata div {
+	display: contents;
+}
+.file-metadata dt {
+	color: var(--muted-foreground);
+	/* Keys rarely run long; breaking one mid-word reads as a different key. */
+	overflow-wrap: normal;
+	word-break: keep-all;
+}
+.file-metadata dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.document-markdown {
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+.document-markdown h1,
+.document-markdown h2,
+.document-markdown h3 {
+	margin-top: 1.6em;
+	margin-bottom: 0.5em;
+}
+.document-markdown > h1:first-child {
+	margin-top: 0.4em;
+}
+.document-markdown table {
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.document-image {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0.75em 0;
+	border-radius: var(--radius-control);
+}
+.document-file-link {
+	color: var(--primary);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.document-file-link:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+	border-radius: 3px;
+}
+.document-inert-link {
+	color: var(--foreground);
+}
+
+/* Source and images */
+.file-source {
+	min-width: 0;
+}
+.file-source[data-virtual] {
+	height: 100%;
+}
+.file-code-view {
+	display: block;
+	height: calc(100% - 28px);
+	min-height: 320px;
+	overflow: auto;
+}
+.file-image {
+	display: grid;
+	place-items: center;
+	min-height: 100%;
+	padding: 24px;
+}
+.file-image img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	border-radius: var(--radius-control);
+	background: conic-gradient(
+			var(--secondary) 25%,
+			transparent 0 50%,
+			var(--secondary) 0 75%,
+			transparent 0
+		)
+		0 0 / 16px 16px;
+}
+
+/* Tree column */
+.file-tree-column {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	width: clamp(180px, 38%, 300px);
+	min-height: 0;
+	padding: 0 8px 8px 0;
+}
+.file-tree-column[data-home] {
+	flex: 1;
+	width: auto;
+	padding: 8px 8px 8px 12px;
+}
+.file-tree-mark {
+	flex: none;
+	margin-inline-start: auto;
+	padding-inline: 4px;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-strong);
+	color: var(--muted-foreground);
+}
+.file-tree-mark[data-mark="U"] {
+	color: var(--bar-added, #15803d);
+}
+.file-tree-mark[data-mark="M"] {
+	color: var(--warning-foreground, #b45309);
+}
+.dark .file-tree-mark[data-mark="U"] {
+	color: #4ade80;
+}
+.file-panel:not([data-wide]) .file-tree-column {
+	position: absolute;
+	inset: 0 0 0 auto;
+	z-index: 3;
+	width: min(300px, 86%);
+	padding: 8px;
+	border-left: 1px solid var(--border);
+	background: var(--background);
+	box-shadow: -12px 0 30px rgb(0 0 0 / 18%);
+}
+.file-tree-filter {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+	height: 32px;
+	margin-bottom: 6px;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	color: var(--muted-foreground);
+}
+.file-tree-filter:focus-within {
+	border-color: var(--ring);
+}
+.file-tree-filter svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+.file-tree-filter input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.file-tree-host {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+.file-tree-host[hidden] {
+	display: none;
+}
+.file-tree-scroll {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+}
+.file-tree {
+	position: relative;
+	width: 100%;
+	outline: none;
+}
+.file-tree-results {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow: auto;
+}
+.file-tree-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: var(--radius-control);
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: left;
+	cursor: pointer;
+}
+.file-tree-row:hover {
+	background: var(--accent);
+}
+.file-tree-row[data-active],
+.file-tree-row[data-selected] {
+	background: var(--accent);
+}
+.file-tree-row[data-focused]:focus-visible,
+.file-tree-row:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.file-tree-chevron {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+	transition: transform 120ms;
+}
+.file-tree-chevron[data-open] {
+	transform: rotate(90deg);
+}
+.file-tree-file-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted-foreground);
+}
+.file-tree-badge {
+	flex: none;
+	width: 20px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-strong);
+	letter-spacing: -0.02em;
+}
+.file-tree-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.file-tree-name mark {
+	background: transparent;
+	color: var(--primary);
+	font-weight: var(--weight-strong);
+}
+.file-tree-dir {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	direction: rtl;
+	text-align: left;
+}
+.file-tree-empty,
+.file-tree-note {
+	margin: 0;
+	padding: 8px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+
+/* A reply's file link */
+.message-file-link {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	padding: 0;
+	color: var(--primary);
+	cursor: pointer;
+	text-align: left;
+}
+.message-file-link svg {
+	flex: none;
+	width: 0.9em;
+	height: 0.9em;
+	align-self: center;
+}
+.message-file-link:hover span {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.message-file-link:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+	border-radius: 3px;
+}
+
+/* A narrow panel: the breadcrumb takes a row of its own and drops its middle folders. */
+@container file-panel (max-width: 420px) {
+	.file-toolbar {
+		flex-wrap: wrap;
+	}
+	.file-breadcrumb {
+		flex: 1 1 100%;
+	}
+	.file-crumb-item[data-middle] {
+		display: none;
+	}
+	.file-crumb-gap {
+		display: inline;
+	}
+}
+/* The rendered/source switch of a Markdown file, in the file's header row. */
+.file-view-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+}
+
+.file-text-preview,
+.file-editor {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.file-editor,
+.file-text-preview:has(.file-source[data-virtual]) {
+	height: 100%;
+}
+.file-text-preview > .file-source[data-virtual] {
+	flex: 1;
+	min-height: 0;
+}
+
+.file-editor-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.5rem;
+}
+
+.file-editor textarea {
+	flex: 1;
+	min-width: 0;
+	min-height: 8rem;
+	resize: none;
+	padding: 0.5rem;
+	font-family: var(--font-mono);
+}
+
+/* A drawn document fills the pane and scrolls inside its own frame. */
+.file-panel-main:has(> .document-preview) {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.conversation-files-heading {
+	margin: 0;
+	padding: 10px 14px 6px;
+	font-size: var(--text-caption);
+	font-weight: 600;
+	color: var(--muted-foreground);
+}
+
+.conversation-files-elsewhere {
+	flex: none;
+	max-height: 40%;
+	overflow: auto;
+	border-top: 1px solid var(--border);
+	padding-bottom: 8px;
+}
+.conversation-files-elsewhere ul {
+	margin: 0;
+	padding: 0 8px;
+	list-style: none;
+}
+.conversation-files-row {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--foreground);
+	text-align: left;
+	cursor: pointer;
+}
+.conversation-files-row:hover {
+	background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.conversation-files-name {
+	min-width: 0;
+	flex: none;
+	max-width: 60%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.conversation-files-folder {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+}

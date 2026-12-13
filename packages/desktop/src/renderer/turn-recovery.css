@@ -1,0 +1,26 @@
+.turn-recovery {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	margin: 8px 0;
+}
+.turn-recovery-text {
+	margin: 0;
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	overflow-wrap: anywhere;
+}
+.turn-recovery-details-text {
+	align-self: stretch;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	user-select: text;
+}
+.turn-recovery-details-text p {
+	margin: 0 0 4px;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}

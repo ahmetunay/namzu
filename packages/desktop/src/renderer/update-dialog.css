@@ -1,0 +1,108 @@
+.update-dialog-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-scrim);
+	background: var(--dialog-scrim);
+}
+.update-dialog-viewport {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-dialog);
+	display: grid;
+	place-items: center;
+	padding: var(--dialog-padding);
+}
+.update-dialog {
+	box-sizing: border-box;
+	width: min(420px, 100%);
+	padding: var(--dialog-padding);
+	border: 1px solid var(--border);
+	border-radius: var(--dialog-radius);
+	background: var(--popover);
+	color: var(--popover-foreground);
+	box-shadow: var(--shadow-dialog);
+	outline: none;
+}
+.update-dialog-title {
+	margin: 0;
+	font-size: var(--text-heading);
+	font-weight: var(--weight-strong);
+	line-height: var(--leading-heading);
+}
+.update-dialog-body {
+	margin: 6px 0 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+.update-dialog-reasons {
+	margin: 10px 0 0;
+	padding-left: 18px;
+	list-style: disc;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.update-dialog-progress {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 16px;
+}
+.update-dialog-bar {
+	flex: 1;
+	height: 6px;
+	appearance: none;
+	border: 0;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--foreground) 14%, transparent);
+	overflow: hidden;
+}
+.update-dialog-bar::-webkit-progress-bar {
+	background: transparent;
+}
+.update-dialog-bar::-webkit-progress-value {
+	border-radius: 3px;
+	background: var(--primary);
+	transition: width 200ms var(--motion-ease);
+}
+/* Chromium paints the indeterminate state with the value pseudo-element too. */
+.update-dialog-bar:indeterminate::-webkit-progress-value {
+	background: var(--primary);
+}
+.update-dialog-bar:indeterminate {
+	background: linear-gradient(
+			90deg,
+			transparent 0,
+			var(--primary) 30%,
+			var(--primary) 70%,
+			transparent 100%
+		)
+		0 0 / 40% 100% no-repeat color-mix(in srgb, var(--foreground) 14%, transparent);
+	animation: update-dialog-slide 1.4s var(--motion-ease) infinite;
+}
+.update-dialog-status {
+	min-width: 84px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-strong);
+	text-align: right;
+}
+@keyframes update-dialog-slide {
+	from {
+		background-position: -60% 0;
+	}
+	to {
+		background-position: 160% 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .update-dialog-bar::-webkit-progress-value {
+		transition: none;
+	}
+	:root:not([data-motion="full"]) .update-dialog-bar:indeterminate {
+		animation: none;
+		background-position: 30% 0;
+	}
+}

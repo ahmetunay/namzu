@@ -1,0 +1,671 @@
+/* The Changes tab: one file's diff beside the tree of changed files. */
+.changes-review {
+	container: changes / inline-size;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+	--changes-added: #15803d;
+	--changes-removed: var(--error-foreground);
+}
+.dark .changes-review {
+	--changes-added: #4ade80;
+	--changes-removed: #ff8a8a;
+}
+.changes-added {
+	color: var(--changes-added);
+}
+.changes-removed {
+	color: var(--changes-removed);
+}
+.changes-icon-button {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: var(--frame-control-size);
+	height: var(--frame-control-size);
+	border-radius: var(--radius-chip);
+	color: var(--muted-foreground);
+	cursor: pointer;
+}
+.changes-icon-button:hover {
+	background: var(--accent);
+	color: var(--foreground);
+}
+.changes-icon-button svg {
+	width: 14px;
+	height: 14px;
+}
+.changes-flat {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+.changes-flat-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	height: var(--panel-file-row);
+	padding: 0 8px;
+	border-radius: var(--radius-control);
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: left;
+	cursor: pointer;
+}
+.changes-flat-row:hover,
+.changes-flat-row[data-active] {
+	background: var(--accent);
+}
+.changes-flat-row[data-status="deleted"] .changes-flat-name {
+	color: var(--muted-foreground);
+	text-decoration: line-through;
+}
+.changes-flat-name {
+	/* The name gives way last: it holds its own width until the folder beside it is gone. When it is cut
+	   at last, it is cut at its start, so the end that tells two long names apart stays readable. */
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+}
+.changes-flat-folder {
+	/* The folder goes first: it is the part that shrinks, to nothing before the name is cut. */
+	flex: 1 10000 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	text-align: left;
+}
+.changes-flat-name + .changes-tree-counts,
+.changes-flat-name + .changes-tree-note {
+	margin-inline-start: auto;
+}
+.changes-tree-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+}
+.changes-tree {
+	position: relative;
+	outline: none;
+}
+.changes-tree-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-inline-end: 8px;
+	border-radius: var(--radius-control);
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: left;
+	cursor: pointer;
+}
+.changes-tree-row:hover,
+.changes-tree-row[data-active] {
+	background: var(--accent);
+}
+.changes-tree-row[data-focused]:focus-visible,
+.changes-tree-row:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.changes-tree-row[data-status="deleted"] .changes-tree-name {
+	color: var(--muted-foreground);
+	text-decoration: line-through;
+}
+.changes-tree-chevron {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+	transition: transform 120ms;
+}
+.changes-tree-chevron[data-open] {
+	transform: rotate(90deg);
+}
+.changes-tree-file-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted-foreground);
+}
+.changes-tree-badge {
+	flex: none;
+	width: 20px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-strong);
+	letter-spacing: -0.02em;
+}
+.changes-tree-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.changes-tree-note {
+	color: var(--muted-foreground);
+	font-family: var(--font-sans);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.changes-diff-body {
+	min-width: 0;
+}
+.changes-message,
+.changes-note {
+	margin: 0;
+	padding: 12px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.changes-note {
+	padding: 6px 8px;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.changes-gate-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+}
+.changes-gate-button {
+	padding: 2px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--foreground);
+	font: inherit;
+	cursor: pointer;
+}
+.changes-gate-button:hover {
+	background: var(--accent);
+}
+.changes-gate-button:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.changes-plain-patch {
+	margin: 0;
+	padding: 0 12px 12px;
+	background: var(--code-background);
+	color: var(--code-foreground);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	tab-size: 4;
+	overflow-x: auto;
+	white-space: pre;
+}
+.changes-plain-patch[data-wrap] {
+	overflow-x: visible;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.changes-empty {
+	padding: 24px 16px;
+}
+
+.changes-cut-note {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-text);
+}
+.changes-edit + .changes-edit {
+	margin-top: 12px;
+}
+.changes-edit-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 6px 12px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	border-bottom: 1px solid var(--border);
+}
+
+/* The Changes pane: a header row of controls (drawn by the pane), then every changed file in one scroll. */
+.changes-diff-counts,
+.changes-tree-counts {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-variant-numeric: tabular-nums;
+}
+.changes-icon-button:focus-visible,
+.changes-flat-row:focus-visible,
+.changes-file-toggle:focus-visible,
+.changes-chip:focus-visible,
+.changes-goto-row:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 1px;
+	box-shadow: var(--focus-ring);
+}
+.changes-icon-button[data-popup-open] {
+	background: var(--accent);
+	color: var(--foreground);
+}
+/* The base chip sits where a title would: base, an arrow, working tree, a chevron. */
+.changes-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	max-width: 100%;
+	height: var(--frame-control-size);
+	padding: 0 8px;
+	border-radius: var(--radius-chip);
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+	cursor: pointer;
+}
+.changes-chip:hover,
+.changes-chip[data-popup-open] {
+	background: var(--accent);
+}
+.changes-chip-side {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.changes-chip-from {
+	flex: 0 1 auto;
+	min-width: 3ch;
+}
+/* In a narrow pane the working-tree side gives way first. */
+.changes-chip-to {
+	flex: 0 99999 auto;
+	min-width: min(8rem, 40%);
+}
+.changes-chip-arrow,
+.changes-chip-chevron {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+}
+.changes-chip[data-popup-open] .changes-chip-chevron {
+	color: var(--foreground);
+}
+/* Menu rows: the hint ends the label. The check is a row's last span, and an unchecked row has none, so
+   the label says it is not that check. */
+.conversation-actions-item[role="menuitemradio"] > span.changes-menu-label:last-child,
+.conversation-actions-item[role="menuitemcheckbox"] > span.changes-menu-label:last-child {
+	position: static;
+	inset: auto;
+	display: flex;
+	place-items: initial;
+	align-items: baseline;
+	width: auto;
+	height: auto;
+	color: inherit;
+}
+.changes-menu-label {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 16px;
+	min-width: 0;
+}
+.changes-menu-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.changes-menu-hint {
+	flex: none;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	letter-spacing: 0.01em;
+}
+.changes-base-popup {
+	min-width: 193px;
+}
+.changes-more-popup {
+	min-width: 316px;
+	max-width: 22rem;
+}
+.changes-compare-popup {
+	display: flex;
+	flex-direction: column;
+	width: 300px;
+	max-height: min(420px, var(--available-height));
+	padding: 0;
+	overflow: hidden;
+}
+.changes-menu-search,
+.changes-goto-field input {
+	width: 100%;
+	height: 32px;
+	padding: 0 12px;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+.changes-compare-popup .changes-menu-search {
+	flex: none;
+	border-bottom: 1px solid var(--border);
+}
+.changes-compare-list {
+	flex: 1;
+	min-height: 0;
+	padding: var(--menu-padding);
+	overflow-y: auto;
+}
+.changes-menu-caption {
+	margin: 0;
+	padding: 4px var(--menu-text-inset);
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.changes-menu-note {
+	margin: 0;
+	padding: 6px var(--menu-text-inset);
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+/* "Go to file" */
+.changes-goto {
+	display: flex;
+	flex-direction: column;
+	width: 360px;
+	max-height: min(420px, var(--available-height));
+	padding: 0;
+	overflow: hidden;
+}
+.changes-goto-field {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	padding-inline-start: 12px;
+	border-bottom: 1px solid var(--border);
+	color: var(--muted-foreground);
+}
+.changes-goto-field > svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+.changes-goto-field input {
+	padding-inline-start: 4px;
+}
+.changes-goto-list {
+	flex: 1;
+	min-height: 0;
+	padding: var(--menu-padding);
+	overflow-y: auto;
+}
+.changes-goto-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: var(--menu-row-height);
+	padding: 0 var(--menu-text-inset);
+	border-radius: var(--menu-row-radius);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	text-align: left;
+	cursor: pointer;
+}
+.changes-goto-row[data-active] {
+	background: var(--menu-highlight);
+}
+.changes-goto-path {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+}
+.changes-goto-path mark {
+	background: transparent;
+	color: var(--foreground);
+	font-weight: var(--weight-strong);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+/* The body: the stack of files, and the file list beside it when it is on. */
+.changes-body {
+	position: relative;
+	display: grid;
+	flex: 1;
+	min-height: 0;
+	grid-template-columns: minmax(0, 1fr);
+}
+.changes-review[data-list="right"] .changes-body {
+	grid-template-columns: minmax(0, 1fr) 0 var(--changes-list-width);
+}
+.changes-review[data-list="left"] .changes-body {
+	grid-template-columns: var(--changes-list-width) 0 minmax(0, 1fr);
+}
+.changes-stack {
+	container: changes-stack / inline-size;
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overflow-anchor: auto;
+}
+.changes-review[data-list="left"] .changes-stack {
+	grid-column: 3;
+	grid-row: 1;
+}
+.changes-files {
+	min-height: 0;
+	padding: 6px;
+	overflow: auto;
+}
+.changes-review[data-list="right"] .changes-files {
+	grid-column: 3;
+	grid-row: 1;
+	border-inline-start: 1px solid var(--border);
+}
+.changes-review[data-list="left"] .changes-files {
+	grid-column: 1;
+	grid-row: 1;
+	border-inline-end: 1px solid var(--border);
+}
+/* A 7px grab zone centred on the line between the list and the stack. */
+.changes-list-handle {
+	position: relative;
+	z-index: 2;
+	grid-row: 1;
+	grid-column: 2;
+	width: 7px;
+	margin-inline-start: -3px;
+	cursor: col-resize;
+	touch-action: none;
+}
+.changes-list-handle:hover,
+.changes-list-handle:focus-visible {
+	background: color-mix(in srgb, var(--ring) 40%, transparent);
+	outline: none;
+}
+.changes-group-heading {
+	margin: 0;
+	padding: 10px 12px 4px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-control);
+}
+.changes-file {
+	border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+/* A file's row stays at the top of the scroll while its code passes under it. */
+.changes-file-row {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 32px;
+	padding: 0 8px 0 4px;
+	background: var(--background);
+}
+.changes-file[data-open] > .changes-file-row {
+	border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.changes-file-toggle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 100%;
+	padding-inline-start: 4px;
+	/* The text spans shrink only inside the button, and what still does not fit never reaches the counts. */
+	overflow: hidden;
+	border-radius: var(--radius-control);
+	color: var(--foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	text-align: left;
+	cursor: pointer;
+}
+.changes-file-chevron {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--muted-foreground);
+	transform: rotate(-90deg);
+	transition: transform 120ms;
+}
+.changes-file-chevron[data-open] {
+	transform: none;
+}
+.changes-file-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted-foreground);
+}
+.changes-file-dir {
+	flex: 0 100 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+	color: var(--muted-foreground);
+}
+.changes-file-name {
+	flex: 0 0.001 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.changes-file-note {
+	flex: 0 0.001 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+}
+.changes-file-note[data-tone="added"] {
+	color: var(--changes-added);
+}
+.changes-file-note[data-tone="removed"] {
+	color: var(--changes-removed);
+}
+.changes-file-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+.changes-viewed svg[data-state="viewed"] {
+	color: var(--changes-added);
+}
+.changes-viewed svg[data-state="stale"] {
+	color: var(--warning, #b45309);
+}
+.changes-file-body .changes-diff-body {
+	overflow: visible;
+}
+/* Loading, failed and empty states. */
+.changes-state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 24px 16px;
+	text-align: center;
+}
+.changes-state-title {
+	margin: 0;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+}
+.changes-state-body {
+	margin: 0;
+	max-width: 36ch;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+/* A narrow pane: the open arrow and the note give way before the file's name does. */
+@container changes (max-width: 400px) {
+	.changes-file-note {
+		display: none;
+	}
+}
+/* With the file list open the stack can be narrow inside a wide pane: the note goes before the name is cut. */
+@container changes-stack (max-width: 360px) {
+	.changes-file-note {
+		display: none;
+	}
+}

@@ -1,0 +1,135 @@
+{
+	"name": "@namzu/sdk",
+	"version": "88.2.1",
+	"description": "Open-source AI kernel for TypeScript: runs an agent the way an operating system runs a process, with an identity and a budget, scheduled tool calls and checkpointed turns.",
+	"license": "FSL-1.1-MIT",
+	"engines": {
+		"node": ">=20.0.0"
+	},
+	"type": "module",
+	"packageManager": "pnpm@10.33.0",
+	"homepage": "https://github.com/bahadirarda/namzu#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bahadirarda/namzu.git"
+	},
+	"bugs": {
+		"url": "https://github.com/bahadirarda/namzu/issues"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./machine-name": {
+			"types": "./dist/machine-name.d.ts",
+			"import": "./dist/machine-name.js",
+			"default": "./dist/machine-name.js"
+		},
+		"./brand": {
+			"types": "./dist/brand/index.d.ts",
+			"import": "./dist/brand/index.js",
+			"default": "./dist/brand/index.js"
+		},
+		"./brand/text": {
+			"types": "./dist/brand/text.d.ts",
+			"import": "./dist/brand/text.js",
+			"default": "./dist/brand/text.js"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"import": "./dist/testing.js",
+			"default": "./dist/testing.js"
+		}
+	},
+	"files": [
+		"dist/**/!(*.test|*.proc-test|test-setup).js",
+		"dist/**/!(*.test|*.proc-test|test-setup).d.ts",
+		"dist/**/!(*.test|*.proc-test|test-setup).js.map",
+		"dist/**/!(*.test|*.proc-test|test-setup).d.ts.map",
+		"dist/**/!(*.test|*.proc-test|test-setup).json",
+		"src/**/!(*.test|*.proc-test|test-setup).ts",
+		"src/**/!(*.test|*.proc-test|test-setup).json",
+		"src/**/!(*.test|*.proc-test|test-setup).md",
+		"!dist/**/__tests__/**/!(*.test|*.proc-test|test-setup).js",
+		"!dist/**/__tests__/**/!(*.test|*.proc-test|test-setup).d.ts",
+		"!dist/**/__tests__/**/!(*.test|*.proc-test|test-setup).js.map",
+		"!dist/**/__tests__/**/!(*.test|*.proc-test|test-setup).d.ts.map",
+		"!dist/**/__tests__/**/!(*.test|*.proc-test|test-setup).json",
+		"!src/**/__tests__/**/!(*.test|*.proc-test|test-setup).ts",
+		"!src/**/__tests__/**/!(*.test|*.proc-test|test-setup).json",
+		"!src/**/__tests__/**/!(*.test|*.proc-test|test-setup).md",
+		"!dist/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).js",
+		"!dist/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).d.ts",
+		"!dist/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).js.map",
+		"!dist/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).d.ts.map",
+		"!dist/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).json",
+		"!src/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).ts",
+		"!src/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).json",
+		"!src/**/__fixtures__/**/!(*.test|*.proc-test|test-setup).md",
+		"LICENSE.md",
+		"README.md",
+		"CHANGELOG.md"
+	],
+	"sideEffects": [
+		"./dist/provider/mock-register.js"
+	],
+	"publishConfig": {
+		"access": "public",
+		"provenance": true
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch",
+		"lint": "biome check src/",
+		"lint:fix": "biome check --write src/",
+		"format": "biome format --write src/",
+		"test": "node ../../scripts/run-sdk-tests.mjs unit --passWithNoTests",
+		"test:coverage": "node ../../scripts/run-sdk-tests.mjs unit --passWithNoTests --coverage",
+		"typecheck": "tsc --noEmit",
+		"knip": "knip",
+		"knip:production": "knip --production",
+		"prepublishOnly": "pnpm lint && pnpm typecheck && pnpm build",
+		"test:proc": "tsc --build && node ../../scripts/run-sdk-tests.mjs proc"
+	},
+	"peerDependencies": {
+		"@opentelemetry/api": "^1.9.0",
+		"zod": "^4.6.6"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^1.9.4",
+		"@opentelemetry/api": "^1.9.0",
+		"@types/brace-expansion": "^1.1.2",
+		"@types/node": "^22.19.17",
+		"@types/turndown": "^5.0.6",
+		"@types/ws": "8.18.1",
+		"@vitest/coverage-v8": "^4.1.11",
+		"fast-check": "^4.7.0",
+		"jsonschema": "^1.5.0",
+		"jszip": "^3.10.2",
+		"knip": "^6.37.0",
+		"typescript": "^5.5.0",
+		"vitest": "^4.1.11",
+		"zod": "^4.6.7"
+	},
+	"dependencies": {
+		"@e965/xlsx": "0.20.3",
+		"@formulajs/formulajs": "4.6.1",
+		"@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+		"@vscode/ripgrep": "1.18.0",
+		"acorn": "8.14.0",
+		"brace-expansion": "^2.1.7",
+		"diff": "9.0.0",
+		"fast-formula-parser": "1.0.19",
+		"fast-png": "^8.0.0",
+		"minimatch": "^11.0.8",
+		"pdfjs-dist": "6.5.438",
+		"pica": "^10.0.3",
+		"quickjs-emscripten-core": "0.32.0",
+		"turndown": "^7.2.4",
+		"ws": "8.23.1"
+	}
+}

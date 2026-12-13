@@ -1,0 +1,186 @@
+/* Project settings: Environment, Usage and Advanced share this file. */
+.project-folders {
+	display: flex;
+	flex-direction: column;
+	margin: 4px 0 8px;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg, 8px);
+}
+.project-folders li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px 6px 12px;
+	min-width: 0;
+}
+.project-folders li + li {
+	border-top: 1px solid var(--border);
+}
+.project-folder-path {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-small);
+}
+.project-folder-note {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+}
+.project-usage-total {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.project-usage-number {
+	font-size: var(--text-title);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.project-usage-bar {
+	display: flex;
+	height: 10px;
+	overflow: hidden;
+	border-radius: var(--radius-sm);
+	background: var(--muted);
+}
+:where(.project-usage-bar span, .project-usage-legend li) {
+	--segment: var(--muted-foreground);
+}
+.project-usage-bar span {
+	background: var(--segment);
+}
+[data-segment="input"] {
+	--segment: var(--primary);
+}
+[data-segment="output"] {
+	--segment: var(--warning);
+}
+[data-segment="cacheWrite"] {
+	--segment: var(--foreground);
+}
+[data-segment="cacheRead"] {
+	--segment: color-mix(in srgb, var(--primary) 45%, var(--background));
+}
+.project-usage-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-small);
+}
+.project-usage-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.project-usage-swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: var(--segment);
+}
+.project-usage-figure {
+	color: var(--muted-foreground);
+	font-variant-numeric: tabular-nums;
+}
+.project-usage-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-small);
+	table-layout: fixed;
+}
+.project-usage-table th {
+	padding: 6px 8px;
+	color: var(--muted-foreground);
+	font-weight: var(--weight-text);
+	text-align: left;
+	border-bottom: 1px solid var(--border);
+}
+.project-usage-table td {
+	padding: 8px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.project-usage-table tbody tr + tr td {
+	border-top: 1px solid var(--border);
+}
+.project-usage-table th:nth-child(1) {
+	width: 46%;
+}
+.project-usage-table th:nth-child(2) {
+	width: 22%;
+}
+.project-usage-num {
+	text-align: right !important;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The folder list: a row says which folder, where, how it is used, and what can be done with it. */
+.project-folders li {
+	gap: 10px;
+}
+.project-folder-icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--muted-foreground);
+}
+.project-folder-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.project-folder-name {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: var(--text-small);
+	font-weight: var(--weight-strong);
+}
+.project-folder-text .project-folder-path {
+	flex: none;
+	color: var(--muted-foreground);
+	font-weight: var(--weight-text);
+}
+.project-folder-badge,
+.project-folder-tag,
+.project-folder-needs {
+	flex: none;
+	padding: 0 6px;
+	border-radius: var(--radius-pill, 999px);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-text);
+	line-height: 18px;
+	white-space: nowrap;
+}
+.project-folder-badge {
+	background: color-mix(in srgb, var(--primary) 16%, transparent);
+	color: var(--foreground);
+}
+.project-folder-tag {
+	border: 1px solid var(--border);
+	color: var(--muted-foreground);
+}
+.project-folder-needs {
+	background: color-mix(in srgb, var(--warning) 16%, transparent);
+	color: var(--foreground);
+}
+.project-folders li[data-state="revoked"] .project-folder-name,
+.project-folders li[data-state="revoked"] .project-folder-path {
+	opacity: 0.7;
+}
+
+/* A choice that names a folder or says "Ask every time" stays on one line. */
+.project-environment .project-settings-select {
+	min-width: max-content;
+	white-space: nowrap;
+}

@@ -1,0 +1,43 @@
+{
+  "name": "@namzu/evals",
+  "version": "1.3.1",
+  "description": "Namzu's own behaviour and security suites, runnable with `namzu eval` against an installed kernel.",
+  "license": "FSL-1.1-MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "homepage": "https://github.com/bahadirarda/namzu#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bahadirarda/namzu.git",
+    "directory": "packages/evals"
+  },
+  "bugs": {
+    "url": "https://github.com/bahadirarda/namzu/issues"
+  },
+  "exports": {
+    "./kernel/*": "./kernel/*",
+    "./security/*": "./security/*"
+  },
+  "files": [
+    "kernel",
+    "security",
+    "LICENSE.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "peerDependencies": {
+    "@namzu/sdk": ">=44.0.0"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@namzu/sdk": "workspace:*"
+  }
+}

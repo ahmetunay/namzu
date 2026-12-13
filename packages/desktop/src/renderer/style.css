@@ -1,0 +1,2126 @@
+@import "./theme.css";
+@import "./subagent-pane.css";
+@import "./appearance-prefs.css";
+@import "./menu.css";
+@import "./dialog.css";
+
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+}
+#root {
+	/* Portal focus guards must not pan the fixed application frame. The
+	   transcript, sidebar and panels own their own scroll containers. */
+	overflow: clip;
+}
+body {
+	/* Text that sets no size of its own reads at the interface size, never at the 16px root. */
+	font-family: var(--font-sans);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	color: var(--foreground);
+	background: var(--chrome);
+}
+button,
+input,
+textarea,
+select,
+summary {
+	-webkit-app-region: no-drag;
+}
+/* A heading that wraps splits into even lines instead of leaving one orphan word on the last. */
+h1,
+h2,
+h3,
+h4 {
+	text-wrap: balance;
+}
+pre,
+code {
+	font-family: var(--font-mono);
+}
+pre {
+	overflow-x: auto;
+}
+/* Scrollbar styling */
+::-webkit-scrollbar {
+	width: var(--app-scrollbar-width);
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--app-scrollbar-thumb);
+	border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: var(--app-scrollbar-thumb-hover);
+}
+
+/* The one place the window is dragged from. Chromium builds the draggable region from the elements that
+   declare -webkit-app-region in document order, and a later element overrides an earlier one over the same
+   pixels, so a drag element that comes after a button and overlaps it makes the button part of the caption:
+   on Windows and macOS the press then starts a window drag and the control never sees it. This layer is the
+   first thing in the window and nothing else declares drag, so every control (no-drag, in the button rule
+   above or its own rule) comes after it and wins. It draws nothing and spans the band; empty title space,
+   in the sidebar, the rail and the main header alike, is drag because it lies over this layer.
+   e2e/ux-titlebar-hit.test.mjs replays the rule. */
+.window-drag-layer {
+	position: absolute;
+	inset: 0 0 auto;
+	height: var(--frame-header-height);
+	pointer-events: none;
+	-webkit-app-region: drag;
+}
+/* The window's own buttons are drawn by the system over the right end of the band on Windows and Linux;
+   the page learns how wide they are and keeps its own controls out from under them. */
+:root[data-chrome-platform="win32"],
+:root[data-chrome-platform="linux"] {
+	--frame-controls-inset: max(
+		0px,
+		calc(
+			100vw -
+			env(titlebar-area-x, 0px) -
+			env(titlebar-area-width, calc(100vw - var(--frame-caption-fallback)))
+		)
+	);
+}
+:root[data-chrome-platform="darwin"] {
+	--frame-cluster-count: 3;
+}
+.app {
+	--frame-cluster-start: var(--frame-cluster-inset);
+	--frame-cluster-width: calc(
+		var(--frame-cluster-count) *
+		var(--frame-control-size) +
+		(var(--frame-cluster-count) - 1) *
+		var(--frame-cluster-gap)
+	);
+	/* Where the title, or the strip of tabs, begins in the main header. */
+	--frame-header-start: calc(
+		var(--frame-cluster-start) +
+		var(--frame-cluster-width) +
+		var(--frame-cluster-after)
+	);
+	position: relative;
+	display: grid;
+	/* Open, the sidebar is the left region and the rail is not drawn; collapsed, the rail is. */
+	grid-template-columns: 0 288px minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	height: 100%;
+	transition: grid-template-columns var(--dur-base) var(--ease-out);
+}
+.app[data-sidebar-collapsed="true"] {
+	grid-template-columns: var(--frame-rail-width) 0 minmax(0, 1fr);
+}
+.sidebar {
+	grid-column: 2;
+	grid-row: 1;
+	position: relative;
+	width: 288px;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--sidebar);
+	border-right: 1px solid var(--sidebar-border);
+	overflow: hidden;
+	transition: opacity var(--dur-base) var(--ease-out);
+}
+.app[data-sidebar-collapsed="true"] .sidebar:not(.open) {
+	opacity: 0;
+	visibility: hidden;
+}
+/* The toast viewport is a child of the pane too, and a notice from this page has to show. */
+.workspace[data-page="customize"] > :not(.customize-page, .toast-viewport) {
+	display: none;
+}
+.workspace[data-page="scheduled"] > :not(.schedule-page, .toast-viewport) {
+	display: none;
+}
+.workspace[data-page="projects"] > :not(.projects-page, .toast-viewport) {
+	display: none;
+}
+/* The header's left cluster sits over the main header's left end, one cluster inset from the sidebar's
+   edge (or the rail's), and is only as wide as its controls: the rest of the band is the header's own. */
+.window-titlebar {
+	grid-column: 3;
+	grid-row: 1;
+	align-self: start;
+	justify-self: start;
+	position: relative;
+	z-index: var(--z-titlebar);
+	height: var(--frame-header-height);
+	padding-inline-start: var(--frame-cluster-start);
+	color: var(--muted-foreground);
+	user-select: none;
+}
+/* The traffic lights cover the rail's width and more: with the sidebar collapsed the cluster starts
+   after them. */
+:root[data-chrome-platform="darwin"] .app[data-sidebar-collapsed="true"] {
+	--frame-cluster-start: max(
+		var(--frame-cluster-inset),
+		calc(var(--frame-lights-inset) - var(--frame-rail-width))
+	);
+}
+.window-titlebar-cluster {
+	display: flex;
+	align-items: center;
+	gap: var(--frame-cluster-gap);
+	height: 100%;
+	-webkit-app-region: no-drag;
+}
+.window-titlebar-button {
+	width: var(--frame-control-size);
+	height: var(--frame-control-size);
+	padding: 6px;
+	color: var(--muted-foreground);
+}
+.window-titlebar-button:disabled {
+	/* Nowhere to go: half strength. */
+	opacity: 0.5;
+}
+.window-titlebar-button[aria-expanded="true"] {
+	color: var(--foreground);
+}
+:root[data-chrome-platform="darwin"] .sidebar-chrome {
+	padding-inline-start: var(--frame-lights-inset);
+}
+.window-titlebar-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	padding: 8px 10px;
+	border-radius: var(--radius-chip);
+	outline: none;
+}
+.window-titlebar-item[data-highlighted] {
+	background: var(--accent);
+}
+.window-titlebar-item[data-disabled] {
+	opacity: 0.4;
+}
+.window-titlebar-separator {
+	height: 1px;
+	margin: 4px;
+	background: var(--border);
+}
+.window-titlebar-check,
+.window-titlebar-chevron {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+.window-titlebar-item > span:not(.window-titlebar-check) {
+	flex: 1;
+}
+.window-titlebar-item kbd {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	color: var(--muted-foreground);
+}
+.navigation-rail {
+	grid-column: 1;
+	grid-row: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0;
+	padding: 0;
+	background: var(--sidebar);
+	/* The collapsed sidebar: the same one line divides it from the conversation. */
+	border-right: 1px solid var(--sidebar-border);
+	min-width: 0;
+	overflow: hidden;
+	z-index: var(--z-rail);
+}
+/* The rail has the sidebar's two bands: the header band above and the foot under a line. A button
+   that sits in a band is the frame's 28px control; the update button between them keeps the rail's own 32px. */
+.rail-band,
+.rail-foot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 100%;
+	/* The rail's own line takes 1px of its width: the buttons are centred on the rest. */
+	padding-inline-start: 1px;
+}
+.rail-band {
+	height: var(--frame-header-height);
+}
+:root[data-chrome-platform="darwin"] .rail-band > .rail-button {
+	/* The traffic lights are drawn over the band: the button moves to the first row under it. */
+	top: calc(var(--frame-header-height) - var(--frame-row-first) / 2);
+}
+.rail-foot {
+	height: var(--frame-foot-height);
+	border-top: 1px solid var(--sidebar-border);
+}
+.rail-button {
+	position: relative;
+	width: var(--frame-rail-button);
+	height: var(--frame-rail-button);
+	border-radius: var(--frame-row-radius);
+	color: var(--muted-foreground);
+	transition: background-color var(--dur-quick) var(--ease-out), color var(--dur-quick)
+		var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+:is(.rail-band, .rail-foot, .sidebar-foot) > .rail-button {
+	width: var(--frame-foot-button);
+	height: var(--frame-foot-button);
+}
+.rail-button:active {
+	transform: scale(0.94);
+}
+.rail-button svg {
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+}
+.rail-button[data-active] {
+	background: var(--sidebar-row-active);
+	color: var(--foreground);
+}
+.rail-spacer {
+	flex: 1;
+}
+/* Above the foot's line in the collapsed rail: the update and extension buttons, one per row, centred
+   like the foot's button and spaced like the sidebar's rows. */
+.rail-stack {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	width: 100%;
+	padding-block: 4px;
+	padding-inline-start: 1px;
+}
+.rail-stack:empty {
+	display: none;
+}
+.rail-stack > .rail-button {
+	width: var(--frame-foot-button);
+	height: var(--frame-foot-button);
+}
+/* The rail's controls while the sidebar is open: Settings, and the update button when there is one. */
+.sidebar-foot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	height: var(--frame-foot-height);
+	/* The line, 8, the button, 8: the first button's icon is centred on the column the rows' icons are on. */
+	padding: 0 var(--frame-row-inset) 0 var(--frame-foot-start);
+	/* A hairline above the foot; border-box keeps it inside the foot's height. */
+	border-top: 1px solid var(--sidebar-border);
+}
+.sidebar-chrome {
+	position: relative;
+	isolation: isolate;
+	/* The sidebar's header draws no line under it: the rows start 8 below the band. It holds the word Namzu. */
+	background: var(--sidebar);
+	/* The band is the header's height, so its bottom edge and the hairline under the top bar are one line.
+	   The word's line is centred in it: the same room above as below. */
+	box-sizing: border-box;
+	padding-top: calc((var(--frame-header-height) - var(--leading-title)) / 2);
+	height: var(--frame-header-height);
+}
+:root[data-chrome-platform="darwin"] .sidebar-chrome {
+	/* The traffic lights fix the band's height and line there: nothing is added above the word. */
+	padding-top: 0;
+	height: var(--frame-header-height);
+}
+/* The word Namzu: plain text on the band's left, in the serif cut of the interface family, in the text
+   colour, on the left edge of the rows' icon slot below it (x 18). It is text, not a control.
+   is at the band's right end. */
+.sidebar-wordmark {
+	flex: none;
+	display: block;
+	padding-inline-start: calc(var(--frame-row-inset) + var(--frame-row-padding));
+	font-family: var(--font-brand);
+	font-size: var(--text-title);
+	font-weight: 400;
+	line-height: var(--leading-title);
+	letter-spacing: -0.01em;
+	color: var(--foreground);
+	white-space: nowrap;
+	user-select: none;
+}
+@media (max-width: 767.98px) {
+	/* In the overlay the band has its own 12 px side padding: the word still starts on the rows' edge. */
+	.sidebar-wordmark {
+		margin-inline-start: -12px;
+	}
+}
+:root[data-chrome-platform="darwin"] .sidebar-wordmark {
+	/* The traffic lights' inset is the band's padding; the word starts one gap after it. */
+	padding-inline-start: 12px;
+	margin-inline-start: 0;
+}
+.sidebar-section-title {
+	/* The band, its room above and below and the text's start are the frame's: the text starts on the
+	   left edge of the rows' icon slot. */
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	letter-spacing: 0.01em;
+	font-weight: var(--weight-control);
+}
+.sidebar-projects {
+	padding-bottom: 8px;
+}
+.project-row,
+.sidebar-new-conversation {
+	display: flex;
+	align-items: center;
+	gap: var(--frame-row-gap);
+	box-sizing: border-box;
+	width: calc(100% - var(--frame-row-inset) - var(--frame-row-inset-end));
+	height: var(--frame-row-height);
+	margin: 0 var(--frame-row-inset-end) 0 var(--frame-row-inset);
+	padding: 0 var(--frame-row-padding);
+	border-radius: var(--frame-row-radius);
+	text-align: left;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	color: var(--sidebar-foreground);
+	cursor: pointer;
+}
+.sidebar-new-conversation {
+	/* The first row clears the header band by the frame's first-row offset. */
+	margin-top: var(--frame-row-first);
+}
+.project-row > svg,
+.sidebar-new-conversation > svg {
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+	flex: none;
+	color: var(--muted-foreground);
+}
+.project-row > span:first-of-type {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.project-row:hover,
+.sidebar-new-conversation:hover,
+.sidebar-new-conversation[aria-current],
+.project-row[aria-current] {
+	background: var(--sidebar-row-hover);
+}
+.sidebar-new-conversation:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+.project-row:focus-visible,
+.sidebar-new-conversation:focus-visible,
+.starter-actions button:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.conversation-row {
+	display: flex;
+	align-items: center;
+	gap: var(--frame-row-gap);
+	box-sizing: border-box;
+	padding: 0 var(--frame-row-padding);
+	height: var(--frame-row-height);
+}
+/* The icon slot of a conversation row: the state mark sits centred in it, and an idle row leaves it empty. */
+.conversation-row-mark {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+}
+.conversation-row-title {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-text);
+}
+.conversation-row-state {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.conversation-age {
+	opacity: 0;
+	transition: opacity var(--dur-quick);
+}
+.conversations button:hover .conversation-age,
+.conversations button:focus-visible .conversation-age {
+	opacity: 1;
+}
+/* The three starters: a centred group of 320 by 40 rows, 12 apart, 24 under the heading. Each has a hairline
+   edge, no fill at rest and a faint one under the pointer, its icon 12 in and its label 8 after the icon. A
+   click fills the box and never sends it. */
+.starter-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--start-gap);
+	width: 100%;
+	margin: var(--start-heading-gap) auto 0;
+	pointer-events: auto;
+}
+.starter-actions[data-quiet] {
+	visibility: hidden;
+}
+/* The same three starters once the Overview has said its own first message: a row above the box that wraps. */
+.starter-actions.starter-actions-strip {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin: 0 auto 8px;
+}
+.starter-actions.starter-actions-strip button {
+	width: auto;
+	max-width: 100%;
+	height: 32px;
+	padding: 0 12px 0 10px;
+}
+.starter-actions button {
+	display: flex;
+	align-items: center;
+	gap: var(--start-icon-gap);
+	width: var(--start-width);
+	max-width: 100%;
+	height: var(--start-height);
+	padding: 0 12px 0 var(--start-icon-start);
+	border: 1px solid var(--start-edge);
+	border-radius: var(--start-radius);
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms var(--motion-ease);
+}
+.starter-actions button > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.starter-actions button:hover {
+	background: var(--box-hover);
+}
+.starter-actions svg {
+	width: var(--start-icon);
+	height: var(--start-icon);
+	flex: none;
+	color: var(--muted-foreground);
+}
+.sidebar-stage-backdrop {
+	mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 92%);
+	-webkit-mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 92%);
+}
+.sidebar-stage-backdrop::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		to bottom,
+		transparent 0%,
+		transparent 28%,
+		color-mix(in srgb, var(--sidebar) 10%, transparent) 40%,
+		color-mix(in srgb, var(--sidebar) 30%, transparent) 52%,
+		color-mix(in srgb, var(--sidebar) 58%, transparent) 64%,
+		color-mix(in srgb, var(--sidebar) 82%, transparent) 75%,
+		color-mix(in srgb, var(--sidebar) 96%, transparent) 85%,
+		var(--sidebar) 93%
+	);
+}
+.sidebar-open-control {
+	display: none;
+}
+.sidebar-open-control.is-collapsed {
+	display: inline-flex;
+}
+.sidebar-scroll {
+	min-height: 0;
+	flex: 1;
+	overflow-y: auto;
+	/*
+	 * The scrollbar's lane is always reserved. Without it the list gains a 6px scrollbar the moment an
+	 * opening project makes it taller than the sidebar, every row narrows by that much, and while the
+	 * panel animates the scrollbar flickers in and out. The end inset gives the lane back to the rows,
+	 * so the list looks the same whether or not it overflows.
+	 */
+	scrollbar-gutter: stable;
+	--sidebar-scroll-end: max(0px, calc(var(--frame-row-inset-end) - var(--app-scrollbar-width)));
+}
+.sidebar-close {
+	display: none;
+}
+.namzu-wordmark {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 400;
+	line-height: 1.15;
+	letter-spacing: 0;
+	white-space: pre;
+	color: var(--primary);
+	user-select: none;
+	margin: 0;
+}
+.namzu-wordmark.hero {
+	font-size: 18px;
+}
+.sidebar .namzu-wordmark {
+	font-size: 9.5px;
+}
+.dark .namzu-wordmark {
+	text-shadow: 0 0 18px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.connection-dot {
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: var(--muted-foreground);
+	flex: none;
+}
+.connection-dot.ready {
+	background: var(--primary);
+}
+.connection-dot.error {
+	background: var(--error);
+}
+.workspace {
+	container-type: inline-size;
+	container-name: workspace;
+	grid-column: 3;
+	grid-row: 1;
+	margin: 0;
+	background: var(--background);
+	overflow: clip;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+/* The same expression the pane grid's rule uses, so the pane grid appearing (it sets data-pane-mode as it
+   mounts) changes nothing here: a different value would start a width transition from the width the
+   conversation had a moment ago, and a window shrinking at that moment drew the old width for frames. */
+.workspace > :is(.connection-error, .welcome, .chat-stage, .project-thread-main) {
+	width: calc(100% - var(--pane-reserved, 0px));
+	transition: width var(--dur-base) var(--ease-out);
+}
+.topbar {
+	/* The title starts after the left cluster; the controls at the right edge sit one bar inset from it,
+	   and from the window's own buttons where those are drawn over the band. */
+	padding-left: var(--frame-header-start);
+	padding-right: calc(var(--frame-bar-inset) + var(--frame-controls-inset));
+	/* The hairline is drawn inside the header's height, so it never changes it. */
+	box-shadow: inset 0 -1px 0 var(--border);
+}
+/* The home screen (a new conversation with nothing in it) has nothing to separate: no line, until a pane
+   is open beside it; then the line runs the full width of the band, over the pane and under the window's
+   own buttons, as it does in a conversation. */
+.workspace:has([data-composer-home]):not([data-panes-drawn]) > .topbar {
+	box-shadow: none;
+}
+/* Plugins and the Pals page have no top bar of their own; the same line is drawn across the
+   pane at the same y, inside the band, over the page. */
+.workspace:is(
+		[data-page="customize"],
+		[data-page="scheduled"],
+		[data-page="projects"],
+		[data-page="pals"],
+		[data-page="new-project"]
+	)::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: var(--z-local);
+	height: var(--frame-header-height);
+	box-shadow: inset 0 -1px 0 var(--border);
+	pointer-events: none;
+}
+/* These pages have no top bar of their own, so the band above is only this line. Their scroller starts
+   below the band instead of under it: a title that scrolls stops at the line and is never drawn over the
+   window's own caption. --page-title-space is the gap from the line to the title, 56px from the pane's top
+   as before. */
+.workspace:is([data-page="customize"], [data-page="scheduled"], [data-page="projects"]) {
+	--page-title-space: calc(56px - var(--frame-header-height));
+}
+.workspace:is([data-page="customize"], [data-page="scheduled"], [data-page="projects"])
+	> :is(.customize-page, .schedule-page, .projects-page) {
+	margin-top: var(--frame-header-height);
+}
+.breadcrumb {
+	overflow: clip;
+	overflow-clip-margin: 2px;
+}
+.mobile-menu {
+	display: none;
+}
+.chat-stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	flex-direction: column;
+}
+.conversation-lane {
+	container: conversation-lane / inline-size;
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+/* The reading column (the transcript, the box and what is docked with it) is as wide as 48rem and keeps
+   at least 32px on each side; a pane narrower than 560px closes that to 16px. */
+@container conversation-lane (max-width: 559.98px) {
+	.transcript,
+	.composer-wrap {
+		--frame-column-side: var(--frame-column-side-narrow);
+	}
+}
+/* The transcript's text column keeps 58px on each side of a pane that is 600px wide or wider, 42px in a narrower one. */
+.transcript {
+	--turn-side: var(--turn-gutter);
+}
+@container conversation-lane (max-width: 599.98px) {
+	.transcript {
+		--turn-side: var(--turn-gutter-narrow);
+	}
+}
+.chat-stage[data-pal-context="true"] {
+	/* Keep the profile beside the conversation, including narrower desktop panes.
+	   Its column includes the card's 24px horizontal margins. */
+	--pal-context-column: clamp(264px, 38%, 324px);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, var(--pal-context-column));
+	grid-template-rows: minmax(0, 1fr);
+}
+.chat-stage[data-pal-context="true"] > .conversation-lane {
+	grid-column: 1;
+	grid-row: 1 / -1;
+}
+.transcript {
+	min-height: 0;
+	flex: 1;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	scrollbar-gutter: stable both-edges;
+	/* The scrollbar's lane is on both edges, so the column below is centred on the pane's axis, which is the
+	   input box's. */
+	padding: var(--turn-top) 0 calc(var(--composer-height, 200px) + 16px);
+	transition: padding-right var(--dur-base) var(--ease-out);
+}
+.composer-wrap > div {
+	transition: padding-inline-end var(--dur-base) var(--ease-out);
+}
+.conversation-body {
+	width: 100%;
+	max-width: var(--chat-max-width);
+	margin: 0 auto;
+}
+/* The text column: messages, rows of steps, the plan, the working row and the result line. */
+.transcript .conversation-body {
+	width: min(var(--turn-column-width), 100cqw - 2 * var(--turn-side));
+	max-width: none;
+}
+.transcript-latest {
+	position: absolute;
+	/* A round button, centred on the column, clear above the top of the dock. */
+	width: var(--turn-latest-size);
+	height: var(--turn-latest-size);
+	padding: 0;
+	border-radius: var(--radius-pill);
+	bottom: min(
+		calc(var(--composer-height, 200px) + var(--turn-latest-gap)),
+		calc(100% - var(--turn-latest-size) - 8px)
+	);
+	left: 50%;
+	z-index: 3;
+	translate: -50% 0;
+	animation: content-arrive var(--dur-quick) var(--ease-out);
+}
+.transcript-latest {
+	/* Opaque enough that the line of text behind it does not read through the arrow. */
+	background: color-mix(in srgb, var(--background) 94%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .transcript-latest {
+		animation: none;
+	}
+}
+.message {
+	animation: content-arrive var(--dur-base) var(--ease-out);
+}
+.message-text {
+	overflow-wrap: anywhere;
+}
+.composer-input {
+	display: block;
+}
+.composer-input textarea {
+	display: block;
+	field-sizing: content;
+	width: 100%;
+	min-height: 40px;
+	max-height: min(208px, 30vh);
+	margin: -4px;
+	padding: 4px;
+	resize: none;
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+	border-radius: 0;
+}
+.composer-input textarea::placeholder {
+	color: var(--placeholder);
+	/* The hint is one line at any width: it is cut with an ellipsis rather than wrapped, because a
+	   wrapped hint makes the empty box two lines high. */
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.composer-input textarea:focus {
+	outline: none;
+}
+.composer-send-spinner {
+	animation: composer-send-spin 1s linear infinite;
+}
+@keyframes composer-send-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.model-picker-trigger {
+	max-width: 100%;
+	min-width: 0;
+}
+.dropdown-glass {
+	border: 1px solid var(--border);
+	background: var(--popover);
+	backdrop-filter: blur(var(--glass-blur));
+}
+.project-path {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	font-family: var(--font-mono);
+}
+.quiet,
+.notice {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.notice {
+	margin: 12px 0;
+}
+.stopped-continue {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	margin: -4px 0 12px;
+}
+.stopped-continue .notice {
+	margin: 0;
+}
+.conversation-refresh {
+	position: absolute;
+	top: 8px;
+	left: 50%;
+	z-index: 2;
+	margin: 0;
+	padding: 4px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-pill);
+	background: var(--background);
+	white-space: nowrap;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+.eyebrow {
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.activity {
+	width: 6px;
+	height: 6px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--primary);
+	animation: status-pulse 1.5s ease-in-out infinite;
+}
+.working {
+	display: flex;
+	align-items: center;
+	gap: var(--turn-mark-gap);
+	height: var(--turn-row-height);
+	padding: 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+}
+.working-label,
+.tool.active > .tool-trigger .tool-label {
+	background-image: linear-gradient(
+		105deg,
+		var(--muted-foreground) 35%,
+		var(--foreground) 50%,
+		var(--muted-foreground) 65%
+	);
+	background-size: 240% 100%;
+	background-clip: text;
+	color: transparent;
+	animation: working-shine 2.2s linear infinite;
+}
+.working.waiting .working-label {
+	background: none;
+	color: var(--muted-foreground);
+	animation: none;
+}
+.working-elapsed {
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+	font-variant-numeric: tabular-nums;
+}
+/* A folded row sits 14 under what is above it and 12 above what follows it. A first row under the person's
+   message, or under the plan box, takes that part's own gap instead. */
+.turn-activity {
+	margin: var(--turn-fold-before) 0 var(--turn-fold-after);
+}
+.message.user + .turn-activity,
+.plan-box + .turn-activity {
+	margin-top: 0;
+}
+.activity-trigger {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: var(--turn-row-height);
+	padding: 0;
+	border-bottom: 0;
+	color: var(--muted-foreground);
+	text-align: left;
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+}
+.activity-trigger:hover,
+.activity-trigger[data-panel-open] {
+	color: var(--foreground);
+}
+.disclosure-chevron {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	transition: transform var(--dur-base) var(--ease-out);
+}
+[data-panel-open] > .disclosure-chevron {
+	transform: rotate(90deg);
+}
+.activity-entries {
+	padding-top: 16px;
+}
+.activity-trigger:focus-visible,
+.tool-trigger:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+	border-radius: var(--radius-chip);
+}
+.reasoning {
+	color: var(--muted-foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	padding: 0 0 16px;
+}
+.reasoning .message-text {
+	color: inherit;
+}
+.transcript-content-label {
+	display: block;
+	margin-bottom: 4px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-caption);
+}
+.message.commentary {
+	margin-bottom: var(--turn-paragraph-gap);
+}
+.message.commentary .message-text {
+	color: var(--muted-foreground);
+}
+.tool-list {
+	display: grid;
+	gap: 2px;
+	padding: 0 0 8px;
+}
+.tool-group {
+	margin-bottom: 12px;
+}
+.tool-group-entries {
+	padding: 0;
+}
+.tool {
+	/* Where the lines under a row start: under its words, past the icon and the gap after it. */
+	--tool-icon-size: 14px;
+	--tool-gap: 6px;
+	--tool-indent: calc(var(--tool-icon-size) + var(--tool-gap));
+	border-radius: var(--radius-md);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	color: var(--muted-foreground);
+}
+.tool-trigger {
+	display: flex;
+	align-items: center;
+	gap: var(--tool-gap, 6px);
+	width: 100%;
+	min-width: 0;
+	min-height: 24px;
+	padding: 2px 0;
+	cursor: pointer;
+	text-align: left;
+	line-height: var(--leading-interface);
+	transition: background-color var(--dur-quick);
+}
+.tool-trigger:hover {
+	background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.tool-summary {
+	cursor: default;
+}
+.tool-summary:hover {
+	background: none;
+}
+/* A subagent row: the verb muted, the task's name in the text colour, a chevron on hover when it opens the panel. */
+.tool-kind-delegate {
+	margin-block: 0;
+}
+.tool-kind-delegate .tool-delegate-title {
+	color: var(--foreground);
+}
+.tool-kind-delegate button.tool-trigger {
+	cursor: pointer;
+}
+.tool-kind-delegate .tool-trigger:hover {
+	background: none;
+}
+.tool-kind-delegate .tool-trigger .disclosure-chevron {
+	opacity: 0;
+	transition: opacity var(--dur-quick);
+}
+.tool-kind-delegate .tool-trigger:is(:hover, :focus-visible) .disclosure-chevron {
+	opacity: 1;
+}
+.tool-delegate-line {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.tool-delegate-line > .tool-trigger {
+	width: auto;
+	max-width: 100%;
+	min-width: 0;
+}
+.tool-delegate-spinner {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+	color: var(--muted-foreground);
+	animation: tool-delegate-spin 1s linear infinite;
+}
+@keyframes tool-delegate-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .tool-delegate-spinner {
+		animation: none;
+	}
+}
+/* Stop shows on row hover or focus; it stays a real button, so the keyboard reaches it. */
+.tool-delegate-stop {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: none;
+	color: var(--muted-foreground);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity var(--dur-quick), background-color var(--dur-quick);
+}
+.tool-delegate-stop svg {
+	width: 12px;
+	height: 12px;
+}
+.tool-kind-delegate:is(:hover, :focus-within) .tool-delegate-stop {
+	opacity: 1;
+}
+.tool-delegate-stop:hover {
+	background: color-mix(in srgb, var(--accent) 20%, transparent);
+	color: var(--foreground);
+}
+.tool-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tool-icon {
+	color: var(--icon-muted);
+	width: var(--tool-icon-size, 14px);
+	height: var(--tool-icon-size, 14px);
+	flex-shrink: 0;
+}
+.tool.failed .tool-icon {
+	color: var(--error-foreground);
+}
+/* The person chose this, so it is neither a failure nor an active step. */
+.tool.declined .tool-label {
+	color: var(--muted-foreground);
+}
+.tool-status {
+	margin-left: auto;
+	flex-shrink: 0;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	color: var(--muted-foreground);
+}
+.tool-content {
+	padding: 8px 16px;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	color: var(--muted-foreground);
+}
+.tool-content pre,
+.tool-progress {
+	padding: 10px 12px;
+	background: var(--surface);
+	border-radius: var(--radius-control);
+	font-size: var(--font-size-code);
+	line-height: var(--leading-code);
+}
+.tool-command {
+	color: var(--foreground);
+}
+.tool-progress {
+	display: block;
+}
+.tool-progress progress {
+	display: block;
+	max-width: 100%;
+	margin-top: 6px;
+	accent-color: var(--primary);
+}
+.approval {
+	margin: 16px 0;
+	padding: 16px;
+	border-radius: var(--radius-panel);
+	border: 1px solid var(--border);
+	background: var(--surface-raised);
+}
+.approval h3 {
+	font-weight: var(--weight-control);
+	margin: 4px 0 12px;
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+.approval strong {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-control);
+}
+.approval pre {
+	margin: 8px 0;
+	padding: 8px;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	max-height: 240px;
+}
+.inline-error,
+.jobs-error {
+	color: var(--error-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.inline-error-retry {
+	padding: 0 2px;
+	border-radius: var(--radius-chip);
+	color: var(--foreground);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.inline-error-retry:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.connection-error {
+	/* In the column, between the tab strip and the page: it takes its own height, so it never
+	   covers the first row of the transcript at any width. */
+	position: relative;
+	flex: none;
+	padding: 12px 20px 4px;
+}
+.section-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	justify-content: space-between;
+	height: var(--panel-header-height);
+	flex: none;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--border);
+}
+.section-heading h2 {
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+}
+.panel-scroll {
+	min-height: 0;
+	flex: 1;
+	overflow-y: auto;
+	padding: 12px;
+}
+.background-processes-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 12px 4px 6px;
+}
+.background-processes-heading h3 {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-control);
+	color: var(--muted-foreground);
+}
+.background-processes-heading kbd {
+	padding: 1px 5px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-chip);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-family: var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	color: var(--muted-foreground);
+}
+.background-processes > .quiet,
+.background-processes > .jobs-error {
+	padding: 8px 4px;
+}
+.panel-scroll > .quiet,
+.panel-scroll > .jobs-error {
+	padding: 8px 4px;
+}
+.diff {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.diff section {
+	min-width: 0;
+}
+.diff h4 {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.diff-code-view {
+	--diffs-font-family: var(--font-mono);
+	--diffs-font-size: var(--font-size-code);
+	--diffs-header-font-family: var(--font-sans);
+}
+.scrim {
+	display: none;
+}
+@keyframes status-pulse {
+	50% {
+		opacity: 0.4;
+	}
+}
+@keyframes content-arrive {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes working-shine {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -40% 0;
+	}
+}
+@media (max-width: 767px) {
+	.app,
+	.app[data-sidebar-collapsed="true"] {
+		grid-template-columns: var(--frame-rail-width) 0 minmax(0, 1fr);
+	}
+	.sidebar {
+		/* Placed over the whole grid, not in the wide layout's second column: an absolute box takes its
+		   grid area as its containing block, and that column starts one rail's width in, which pushed
+		   the overlay a rail's width too far from the window's edge. */
+		grid-column: 1 / -1;
+		position: absolute;
+		/* The overlay starts under the header band, so the band's menu, toggle, back, forward and title
+		   stay in sight and in reach while it is open. */
+		inset: var(--frame-header-height) auto 0 var(--frame-rail-width);
+		width: min(288px, calc(100vw - 64px));
+		z-index: var(--z-nav);
+		visibility: hidden;
+		transform: translateX(-100%);
+		transition: transform var(--dur-base) var(--ease-out);
+	}
+	.sidebar.open {
+		visibility: visible;
+		transform: none;
+		opacity: 1;
+	}
+	/* The overlay opens beside the rail, which stays drawn here, so the foot would repeat it. */
+	.sidebar-foot {
+		display: none;
+	}
+	.sidebar-close,
+	.sidebar-open-control {
+		display: inline-flex;
+	}
+	.sidebar-toggle {
+		display: none;
+	}
+	.scrim {
+		display: block;
+		position: fixed;
+		inset: var(--frame-header-height) 0 0 var(--frame-rail-width);
+		z-index: var(--z-scrim-nav);
+		background: rgb(0 0 0 / 45%);
+	}
+	.breadcrumb-project {
+		display: none;
+	}
+	.breadcrumb-separator {
+		display: none;
+	}
+	.jobs-button-label {
+		display: none;
+	}
+}
+/* Motion "Full" in Settings keeps these off even when the device asks for less. */
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]),
+	:root:not([data-motion="full"]) *,
+	:root:not([data-motion="full"]) *::before,
+	:root:not([data-motion="full"]) *::after {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+	:root:not([data-motion="full"]) .tool.active > .tool-trigger .tool-label,
+	:root:not([data-motion="full"]) .working-label {
+		background: none;
+		color: var(--foreground);
+	}
+}
+.chat-markdown > :first-child {
+	margin-top: 0;
+}
+
+.chat-markdown > :last-child {
+	margin-bottom: 0;
+}
+
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown blockquote,
+.chat-markdown pre,
+.chat-markdown .table-scroll {
+	margin: 0.75em 0;
+}
+
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3,
+.chat-markdown h4,
+.chat-markdown h5,
+.chat-markdown h6 {
+	margin: 1.25rem 0 0.5rem;
+	font-weight: var(--weight-strong);
+	color: var(--contrast-foreground);
+}
+
+.chat-markdown h1 {
+	font-size: var(--text-title);
+	line-height: var(--leading-title);
+}
+
+.chat-markdown h2 {
+	font-size: var(--text-heading);
+	line-height: var(--leading-heading);
+}
+
+/* h3 and below read at the size of the text around them and stand out by weight alone. */
+.chat-markdown h3,
+.chat-markdown h4,
+.chat-markdown h5,
+.chat-markdown h6 {
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+}
+
+/* Bold in running text is the strong weight, not the browser's bolder step. */
+.chat-markdown strong,
+.chat-markdown b {
+	font-weight: var(--weight-strong);
+}
+
+.chat-markdown h6 {
+	color: var(--contrast-muted-foreground);
+}
+
+.chat-markdown ul {
+	/* Reset for nested uls under a widened ol. --list-gutter is an inherited
+     custom property, so without this a task-list under a multi-digit ordered
+     list would inherit the outer gutter instead of its own default. */
+	--list-gutter: 1.25rem;
+	padding-left: 1.25rem;
+	list-style-type: disc;
+}
+
+/* --list-gutter defaults to the same 1.25rem as .chat-markdown ul, but
+   ChatMarkdown's `ol` renderer widens it (via inline style) for lists whose
+   widest marker has multiple characters so it isn't clipped by list-style-position:
+   outside painting the marker past the padding box. Reset it here too so a
+   nested ol without its own widened marker doesn't inherit the outer one. */
+.chat-markdown ol {
+	--list-gutter: 1.25rem;
+	padding-left: var(--list-gutter, 1.25rem);
+	list-style-type: decimal;
+}
+
+.chat-markdown ol > li::marker {
+	font-variant-numeric: tabular-nums;
+}
+
+.chat-markdown ul ul {
+	list-style-type: circle;
+}
+
+.chat-markdown ul ul ul {
+	list-style-type: square;
+}
+
+.chat-markdown ol ol {
+	list-style-type: lower-alpha;
+}
+
+.chat-markdown ol ol ol {
+	list-style-type: lower-roman;
+}
+
+.chat-markdown li + li {
+	margin-top: 0.25rem;
+}
+
+/* GitHub-style task lists: the checkbox replaces the list marker. */
+.chat-markdown li.task-list-item {
+	list-style-type: none;
+}
+
+.chat-markdown li.task-list-item input[type="checkbox"] {
+	margin: 0 0.35em 0.15em calc(-1 * var(--list-gutter, 1.25rem));
+	vertical-align: middle;
+}
+
+/* Markdown assumes inline images — GitHub comments lay button images out in a row — and the
+   Tailwind preflight's block-level img would stack them one per line. */
+.chat-markdown img {
+	display: inline-block;
+}
+
+.chat-markdown a {
+	text-decoration: none;
+}
+
+/* File links are Chips and own their color and focus ring. */
+.chat-markdown a:not(.chat-markdown-file-link) {
+	color: var(--primary);
+}
+
+.chat-markdown a:not(.chat-markdown-file-link):hover,
+.chat-markdown a:not(.chat-markdown-file-link):focus-visible {
+	background-image: radial-gradient(circle, currentcolor 0.75px, transparent 1px);
+	background-position: left bottom;
+	background-repeat: repeat-x;
+	background-size: 4px 2px;
+}
+
+.chat-markdown blockquote {
+	border-left: 2px solid var(--border);
+	padding-left: 0.8rem;
+	color: var(--contrast-muted-foreground);
+}
+
+.chat-markdown section[data-footnotes] {
+	margin-top: 1.25rem;
+	border-top: 1px solid var(--border);
+	padding-top: 0.75rem;
+	color: var(--contrast-muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+
+.chat-markdown section[data-footnotes] ol {
+	margin: 0;
+}
+
+.chat-markdown section[data-footnotes] li + li {
+	margin-top: 0.35rem;
+}
+
+.chat-markdown a[data-footnote-ref],
+.chat-markdown a[data-footnote-backref] {
+	display: inline-flex;
+	min-width: 1rem;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-chip);
+	text-decoration: none;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-weight: var(--weight-strong);
+}
+
+.chat-markdown :not(pre) > code {
+	border-radius: var(--radius-code);
+	background: var(--muted);
+	padding: 1px 4px;
+	color: var(--contrast-foreground);
+	font-size: 0.9em;
+	line-height: 1;
+}
+/* A chip that opens a file has no border to say so: it keeps its underline on hover and takes a deeper fill. */
+.chat-markdown :not(pre) > code:has(.message-file-link:hover),
+.chat-markdown :not(pre) > code:has(.message-file-link:focus-visible) {
+	background: color-mix(in srgb, var(--foreground) 10%, var(--muted));
+}
+
+.chat-markdown pre {
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--muted);
+	padding: 0.8rem 0.9rem;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--border) 78%, transparent) transparent;
+}
+
+.chat-markdown pre code {
+	font-size: var(--font-size-code);
+	line-height: var(--leading-code);
+	border: none;
+	background: transparent;
+	padding: 0;
+}
+
+.chat-markdown pre::-webkit-scrollbar {
+	height: 7px;
+}
+
+.chat-markdown pre::-webkit-scrollbar-thumb {
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--border) 78%, transparent);
+}
+
+.chat-markdown .chat-markdown-codeblock-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 36px;
+	padding: 4px 8px 4px 14px;
+	border-bottom: 1px solid var(--border);
+	background: color-mix(in srgb, var(--foreground) 3%, transparent);
+	color: color-mix(in srgb, var(--contrast-foreground) 72%, transparent);
+}
+.chat-markdown .chat-markdown-codeblock {
+	min-width: 0;
+	max-width: 100%;
+	margin: 0.65rem 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--code-background);
+}
+/* Every block sits on the surface of diffs and file views, whose colours are chosen for it in either
+   window mode. A block still plain (the open end of a streaming reply, an unknown language) uses the
+   same surface, so nothing jumps when its colours arrive. */
+.chat-markdown .chat-markdown-codeblock pre {
+	color: var(--code-foreground);
+}
+
+.chat-markdown .chat-markdown-codeblock-language {
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-markdown .chat-markdown-codeblock pre {
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+}
+
+.chat-markdown .chat-markdown-codeblock[data-wrap="true"] pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.chat-markdown .chat-markdown-shiki .shiki {
+	background: transparent !important;
+}
+
+/* Paragraphs and code blocks arrive in chunks while a response streams. Fade
+   each new block in so the chunk does not pop. @starting-style only applies
+   when an element is first inserted, and the rule is gated on data-streaming,
+   so opening a finished thread never replays the fade. Opacity only, one
+   shot, no layout change. */
+@media (prefers-reduced-motion: no-preference) {
+	.chat-markdown[data-streaming] > *,
+	.chat-markdown[data-streaming] .chat-markdown-shiki {
+		transition: opacity var(--dur-sheet) var(--ease-out);
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+}
+
+/* Keep wide tables inside their message and retain native horizontal reading.
+   The root chat-markdown
+   wrapping rules (overflow-wrap: anywhere) would let columns shrink to single
+   characters and defeat the overflow — restore word-boundary wrapping so the
+   min column width is the longest word. */
+.chat-markdown .table-scroll {
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--border) 78%, transparent) transparent;
+}
+.chat-markdown .table-scroll:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.chat-markdown table {
+	width: 100%;
+	min-width: max-content;
+	border-collapse: collapse;
+	overflow-wrap: normal;
+	word-break: normal;
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+
+.chat-markdown th,
+.chat-markdown td {
+	padding: 0.45rem 0.75rem;
+	text-align: left;
+}
+
+.chat-markdown thead th {
+	border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+	padding-block: 0.55rem;
+	font-weight: var(--weight-control);
+	white-space: nowrap;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+	font-variant-numeric: tabular-nums;
+}
+
+.chat-markdown tbody td {
+	border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.chat-markdown tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+/* Collapsed (default): single-line cells truncate so arbitrary chat content
+   cannot blow the column out; the footer toggle expands cells to wrap. */
+.chat-markdown .table-scroll[data-expanded="false"] th,
+.chat-markdown .table-scroll[data-expanded="false"] td {
+	overflow: hidden;
+	max-width: 24rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-markdown .table-scroll[data-expanded="true"] td {
+	max-width: 24rem;
+	overflow-wrap: anywhere;
+}
+
+.rail-button svg[data-filled] {
+	animation: rail-icon-select var(--dur-quick) var(--ease-out);
+}
+@keyframes rail-icon-select {
+	from {
+		opacity: 0.6;
+		transform: scale(0.9);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .rail-button:active {
+		transform: none;
+	}
+	:root:not([data-motion="full"]) .rail-button svg[data-filled] {
+		animation: none;
+	}
+}
+
+.workspace[data-page="pals"] > :not(.pals-page) {
+	display: none;
+}
+.workspace[data-page="new-project"] > :not(.new-project-page, .toast-viewport) {
+	display: none;
+}
+.pal-screen-popup {
+	width: min(1100px, calc(100vw - 32px));
+	max-height: calc(100dvh - 64px);
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+	background: var(--surface);
+	padding: 20px;
+}
+.pal-screen-popup header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+.pal-screen-popup img {
+	display: block;
+	width: 100%;
+	height: auto;
+	margin: 16px 0;
+	border-radius: var(--radius-control);
+}
+
+.computer-chat-launcher {
+	position: absolute;
+	bottom: 16px;
+	right: 16px;
+	z-index: 4;
+}
+.computer-profile-overlay {
+	position: absolute;
+	top: var(--workspace-topbar-height);
+	bottom: 0;
+	right: 0;
+	z-index: 6;
+	width: 324px;
+	max-width: 100%;
+	max-height: calc(100% - var(--workspace-topbar-height));
+	display: flex;
+	min-height: 0;
+}
+.chat-stage > .computer-profile-overlay {
+	top: 0;
+	max-height: 100%;
+}
+.workspace[data-computer-chat="floating"] .chat-stage > .computer-profile-overlay {
+	top: 44px;
+	max-height: calc(100% - 44px);
+}
+.computer-profile-overlay .pal-context-card {
+	margin: 12px;
+	max-height: calc(100% - 24px);
+	max-width: calc(100% - 24px);
+}
+.workspace[data-page="computer"]
+	> :not(.pal-computer-view):not(.connection-error):not(.workspace-conversation-header):not(
+		.chat-stage
+	):not(.computer-chat-launcher):not(.computer-profile-overlay) {
+	display: none;
+}
+.workspace[data-page="computer"] {
+	display: grid;
+	/* The middle row is the page's notice: it takes its own height, so it covers nothing and gives
+	   the row back when it closes. */
+	grid-template-rows: var(--workspace-topbar-height) auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr);
+}
+.workspace[data-page="computer"] > .workspace-conversation-header {
+	grid-row: 1;
+	grid-column: 1 / -1;
+}
+.workspace[data-page="computer"] > .pal-computer-view {
+	grid-row: 3;
+	grid-column: 1;
+}
+.workspace[data-page="computer"] > .chat-stage {
+	display: none;
+	width: auto;
+	transition: none;
+}
+.workspace[data-page="computer"][data-computer-chat="split"] {
+	grid-template-columns: minmax(320px, 1.65fr) minmax(300px, 1fr);
+}
+.workspace[data-page="computer"][data-computer-chat="split"] > .pal-computer-view {
+	grid-column: 2;
+	padding: 16px 16px 18px;
+}
+.workspace[data-page="computer"][data-computer-chat="split"] > .chat-stage {
+	display: flex;
+	grid-row: 3;
+	grid-column: 1;
+	border-right: 1px solid var(--border);
+}
+.workspace[data-page="computer"] .chat-stage {
+	--workspace-gutter-start: 16px;
+	--workspace-gutter-end: 16px;
+}
+.workspace[data-page="computer"] .pal-welcome {
+	max-width: 100%;
+}
+.workspace[data-page="computer"][data-computer-chat="floating"] > .chat-stage {
+	position: absolute;
+	bottom: 16px;
+	right: 18px;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	width: min(560px, calc(100% - 36px));
+	height: min(650px, calc(100% - 80px));
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+	background: var(--background);
+	box-shadow: var(--shadow-dialog);
+	overflow: hidden;
+}
+.computer-floating-chat-heading {
+	display: none;
+	align-items: center;
+	gap: 10px;
+	flex: none;
+	min-height: 44px;
+	padding: 6px 12px;
+	background: var(--surface);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	color: var(--muted-foreground);
+	overflow: hidden;
+}
+.workspace[data-page="computer"][data-computer-chat="floating"] .computer-floating-chat-heading {
+	display: flex;
+}
+.computer-floating-chat-heading span {
+	flex: 1;
+}
+.workspace[data-page="computer"] > .chat-stage[inert] {
+	pointer-events: none;
+}
+.workspace[data-page="computer"] > .chat-stage[data-chat-motion] {
+	overflow: hidden;
+	z-index: 5;
+}
+.workspace[data-page="computer"] > .connection-error {
+	grid-row: 2;
+	grid-column: 1 / -1;
+	width: auto;
+}
+@container workspace (max-width: 719px) {
+	.workspace[data-page="computer"][data-computer-chat="split"] > .pal-computer-view {
+		grid-column: 1;
+	}
+	.workspace[data-page="computer"][data-computer-chat="split"] > .chat-stage {
+		position: absolute;
+		bottom: 12px;
+		right: 12px;
+		z-index: 5;
+		width: calc(100% - 24px);
+		height: min(520px, 65%);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-panel);
+		background: var(--background);
+	}
+}
+@media (max-width: 1080px) {
+	.workspace[data-page="computer"][data-computer-chat="split"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.workspace[data-page="computer"][data-computer-chat="split"] > .pal-computer-view {
+		grid-column: 1;
+	}
+	.workspace[data-page="computer"][data-computer-chat="split"] > .chat-stage {
+		position: absolute;
+		bottom: 12px;
+		right: 12px;
+		z-index: 5;
+		width: min(560px, calc(100% - 24px));
+		height: min(520px, 65%);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-panel);
+		background: var(--background);
+	}
+}
+/* Loading placeholders (skeletons, loading spinners) use this through --placeholder-reveal: the
+   element is transparent through the delay, then fades to whatever its own animation says. */
+@keyframes placeholder-reveal {
+	from {
+		opacity: 0;
+	}
+}
+
+/* The reading size: a reply, the person's message and the message box all draw at it. */
+.type-reading {
+	font-size: var(--text-reading);
+	line-height: var(--leading-reading);
+}
+
+/* Numbers that change while you watch hold their width: a time, a duration, a count, a percentage
+   and the cost beside it. */
+.message-time,
+.normal-transcript button.message-time,
+.message-time time,
+.shell-cell-more,
+.changes-added,
+.changes-removed,
+.tool-stats,
+.tool-stats-added,
+.tool-stats-removed,
+.context-readout,
+.context-readout-text,
+.conversation-bar-lines,
+.conversation-bar-count,
+.approval-counts,
+.turn-activity-elapsed,
+.working-elapsed,
+.transcript-phase-text,
+.transcript-date-separator {
+	font-variant-numeric: tabular-nums;
+}
+
+/* A label only a screen reader reads still sits on the scale, so a legend does not fall back to the
+   browser's 16px. */
+.sr-only {
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+
+.workspace[data-side-chat] {
+	--side-chat-width: clamp(14rem, 36%, 26rem);
+}
+.workspace[data-pane-id][data-side-chat] > .chat-stage {
+	width: max(0px, calc(100% - var(--pane-reserved, 0px) - var(--side-chat-width)));
+}
+.temporary-side-chat {
+	position: absolute;
+	inset-block: var(--frame-header-height, 3rem) 0;
+	inset-inline-end: var(--pane-reserved, 0px);
+	width: var(--side-chat-width);
+	display: flex;
+	flex-direction: column;
+	border-inline-start: 1px solid var(--border);
+	background: var(--background);
+	color: var(--foreground);
+	z-index: 2;
+}
+/* The header is the other side panes': 44 high, the title at the left, a close icon at the right. */
+.temporary-side-chat-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: var(--panel-header-height);
+	flex: none;
+	padding: 0 8px 0 16px;
+}
+.temporary-side-chat-head h2 {
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	font-weight: var(--weight-control);
+}
+.temporary-side-chat-head .pane-control {
+	width: var(--frame-control-size);
+	height: var(--frame-control-size);
+}
+.temporary-side-chat-note {
+	flex: none;
+	margin: 0;
+	padding: 0 16px 8px;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.temporary-side-chat-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	padding: 8px 16px 0;
+}
+.temporary-side-chat-column {
+	min-width: 0;
+}
+.temporary-side-chat-empty,
+.temporary-side-chat-failure {
+	margin: 0 0 12px;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.temporary-side-chat-empty {
+	color: var(--muted-foreground);
+}
+.temporary-side-chat-failure {
+	color: var(--destructive);
+}
+.temporary-side-chat-form {
+	flex: none;
+	padding: 8px 12px 12px;
+}
+/* The compact composer without a "+": the box and the send button only. */
+.temporary-side-chat-composer [data-chat-composer-main-surface] {
+	grid-template-columns: minmax(0, 1fr) auto;
+	padding-inline-start: 14px;
+}
+@container workspace (max-width: 36rem) {
+	.temporary-side-chat {
+		inset-inline: 0;
+		width: auto;
+	}
+	.workspace[data-pane-id][data-side-chat] > .chat-stage {
+		width: calc(100% - var(--pane-reserved, 0px));
+	}
+}
+
+/* A brand pack's name and small logo. The name is set in Namzu's own classes; only a long name is cut to fit
+   (the full name is in the tooltip) and a pack's pictures get a size. */
+.sidebar-wordmark-branded {
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sidebar-wordmark-image {
+	flex: none;
+	display: block;
+	height: 20px;
+	max-width: 160px;
+	object-fit: contain;
+	object-position: left center;
+	margin-inline-start: calc(var(--frame-row-inset) + var(--frame-row-padding));
+	user-select: none;
+}
+.brand-wordmark-image {
+	display: block;
+	height: 18px;
+	max-width: 160px;
+	object-fit: contain;
+	user-select: none;
+}
+.brand-wordmark-image.hero {
+	height: 44px;
+	max-width: 320px;
+}
+.brand-mark-image {
+	display: block;
+	width: 16px;
+	height: 16px;
+	object-fit: contain;
+}
+.settings-brand-about {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-bottom: 12px;
+}
+.settings-brand-about .settings-brand-name {
+	font-size: var(--text-title);
+	font-weight: 500;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.settings-brand-about .settings-brand-logo {
+	height: 32px;
+	max-width: 220px;
+	object-fit: contain;
+	object-position: left center;
+}
+.settings-brand-about p {
+	margin: 0;
+	color: var(--muted-foreground);
+	overflow-wrap: anywhere;
+}
+.settings-brand-about .settings-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--primary);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+	text-align: start;
+}

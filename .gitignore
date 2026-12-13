@@ -1,0 +1,48 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+coverage/
+
+# Generated runtime state is central. A repository-local .namzu directory is
+# reserved for authored project inputs; ignore everything by default so an
+# unknown future state writer cannot become commit-visible accidentally.
+**/.namzu/*
+!**/.namzu/commands/
+!**/.namzu/commands/**
+!**/.namzu/plugins/
+!**/.namzu/plugins/**
+!**/.namzu/skills/
+!**/.namzu/skills/**
+
+# Local-only packages (not yet published; un-ignore when ready for release)
+packages/contracts/
+packages/agents/
+packages/api/
+packages/docs/
+
+# Local release records, stage folders and notes (scripts/release.mjs)
+.release/
+
+# claude-code local launch config (per-machine)
+.claude/launch.json
+eval-report.json
+
+# Agent worktrees: a background agent gets its own checkout here. It is a
+# nested git repository, so committing it would embed a gitlink nobody can
+# clone.
+.claude/worktrees/
+
+# Private per-checkout agent notes
+AGENTS.local.md
+
+# Extension signing keys: never tracked (tests make ephemeral ones)
+dev-keys/
+*.private.pem
+/target/
+
+# Pictures the Desktop e2e flows write when asked (NAMZU_E2E_PICTURES=1)
+e2e-pictures/

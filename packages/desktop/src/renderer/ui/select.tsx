@@ -1,0 +1,233 @@
+'use client'
+import { mergeProps } from '@base-ui/react/merge-props'
+import { Select as SelectPrimitive } from '@base-ui/react/select'
+import { useRender } from '@base-ui/react/use-render'
+import { type VariantProps, cva } from 'class-variance-authority'
+import type * as React from 'react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '../icons.js'
+
+import { cn } from '../lib/utils.js'
+import { MENU_OFFSET } from '../menu-metrics.js'
+import { FLOATING_PADDING } from './floating.js'
+
+const Select = SelectPrimitive.Root
+
+const selectTriggerVariants = cva(
+	"relative inline-flex cursor-pointer select-none items-center justify-between gap-2 border rounded-lg text-left text-base outline-none transition-[color,box-shadow,background-color] data-disabled:pointer-events-none data-disabled:opacity-64 sm:text-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	{
+		defaultVariants: {
+			size: 'default',
+			variant: 'default',
+		},
+		variants: {
+			variant: {
+				default:
+					"w-full min-w-36 border-input bg-background not-dark:bg-clip-padding text-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-[var(--field-focus-border)] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:[box-shadow:var(--focus-ring-danger)]! dark:bg-input/32 dark:aria-invalid:ring-destructive/24 dark:not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='text-'])]:text-icon-muted [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
+				ghost:
+					'border-transparent text-secondary-label focus-visible:[box-shadow:var(--focus-ring)]! data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground',
+			},
+			size: {
+				compact:
+					"h-7 gap-1 rounded-md px-[calc(--spacing(2)-1px)] text-xs before:rounded-[calc(var(--radius-md)-1px)] [&_svg:not([class*='size-'])]:size-3.5",
+				default: 'min-h-9 px-[calc(--spacing(3)-1px)] sm:min-h-8',
+				lg: 'min-h-10 px-[calc(--spacing(3)-1px)] sm:min-h-9',
+				sm: 'min-h-8 gap-1.5 px-[calc(--spacing(2.5)-1px)] sm:min-h-7',
+				xs: "h-7 gap-1 rounded-md px-[calc(--spacing(2)-1px)] text-sm before:rounded-[calc(var(--radius-md)-1px)] sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
+			},
+		},
+	},
+)
+
+function SelectTrigger({
+	className,
+	size = 'default',
+	variant = 'default',
+	children,
+	icon,
+	...props
+}: SelectPrimitive.Trigger.Props &
+	VariantProps<typeof selectTriggerVariants> & { icon?: React.ReactNode }) {
+	return (
+		<SelectPrimitive.Trigger
+			className={cn(selectTriggerVariants({ size, variant }), className)}
+			data-slot="select-trigger"
+			{...props}
+		>
+			{children}
+			<SelectPrimitive.Icon data-slot="select-icon">
+				{icon ?? <ChevronDownIcon className="-me-1 size-3 opacity-50" />}
+			</SelectPrimitive.Icon>
+		</SelectPrimitive.Trigger>
+	)
+}
+
+/**
+ * The select-field look for a picker that is not a Select, such as a Menu or
+ * Combobox trigger. Render it as that trigger: `<MenuTrigger render={<SelectButton />}>`.
+ */
+function SelectButton({
+	className,
+	size = 'default',
+	children,
+	render,
+	...props
+}: useRender.ComponentProps<'button'> & Pick<VariantProps<typeof selectTriggerVariants>, 'size'>) {
+	const defaultProps = {
+		className: cn(selectTriggerVariants({ size }), className),
+		'data-slot': 'select-trigger',
+		type: render ? undefined : ('button' as const),
+	}
+	return useRender({
+		defaultTagName: 'button',
+		props: {
+			...mergeProps<'button'>(defaultProps, props),
+			children: (
+				<>
+					<span className="min-w-0 flex-1 truncate text-left">{children}</span>
+					<ChevronDownIcon aria-hidden className="-me-1 size-3 shrink-0 opacity-50" />
+				</>
+			),
+		},
+		render,
+	})
+}
+
+function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+	return (
+		<SelectPrimitive.Value
+			className={cn('flex-1 truncate data-placeholder:text-placeholder', className)}
+			data-slot="select-value"
+			{...props}
+		/>
+	)
+}
+
+function SelectPopup({
+	className,
+	children,
+	side = 'bottom',
+	sideOffset = MENU_OFFSET,
+	align = 'start',
+	alignOffset = 0,
+	alignItemWithTrigger = true,
+	matchTriggerWidth = true,
+	anchor,
+	...props
+}: SelectPrimitive.Popup.Props & {
+	side?: SelectPrimitive.Positioner.Props['side']
+	sideOffset?: SelectPrimitive.Positioner.Props['sideOffset']
+	align?: SelectPrimitive.Positioner.Props['align']
+	alignOffset?: SelectPrimitive.Positioner.Props['alignOffset']
+	alignItemWithTrigger?: SelectPrimitive.Positioner.Props['alignItemWithTrigger']
+	matchTriggerWidth?: boolean
+	anchor?: SelectPrimitive.Positioner.Props['anchor']
+}) {
+	return (
+		<SelectPrimitive.Portal>
+			<SelectPrimitive.Positioner
+				collisionPadding={FLOATING_PADDING}
+				align={align}
+				alignItemWithTrigger={alignItemWithTrigger}
+				alignOffset={alignOffset}
+				anchor={anchor}
+				className="z-(--z-popover) select-none"
+				data-slot="select-positioner"
+				side={side}
+				sideOffset={sideOffset}
+			>
+				<SelectPrimitive.Popup
+					className="max-w-(--available-width) origin-(--transform-origin) rounded-(--menu-radius) text-foreground outline-none transition-[opacity,scale] duration-150 ease-(--motion-ease) data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 motion-reduce:transition-none"
+					data-slot="select-popup"
+					{...props}
+				>
+					<SelectPrimitive.ScrollUpArrow
+						className="top-0 z-50 flex h-6 w-full cursor-default items-center justify-center before:pointer-events-none before:absolute before:inset-x-px before:top-px before:h-[200%] before:rounded-t-[calc(var(--radius-lg)-1px)] before:bg-linear-to-b before:from-50% before:from-popover"
+						data-slot="select-scroll-up-arrow"
+					>
+						<ChevronUpIcon className="relative size-4" />
+					</SelectPrimitive.ScrollUpArrow>
+					<div
+						className={cn(
+							'dropdown-glass relative h-full min-w-(--menu-min-width) max-w-(--menu-max-width) rounded-(--menu-radius) shadow-[var(--shadow-popover)]',
+							matchTriggerWidth && 'min-w-(--anchor-width)',
+						)}
+					>
+						<SelectPrimitive.List
+							className={cn(
+								'max-h-(--available-height) overflow-y-auto p-(--menu-padding)',
+								className,
+							)}
+							data-slot="select-list"
+						>
+							{children}
+						</SelectPrimitive.List>
+					</div>
+					<SelectPrimitive.ScrollDownArrow
+						className="bottom-0 z-50 flex h-6 w-full cursor-default items-center justify-center before:pointer-events-none before:absolute before:inset-x-px before:bottom-px before:h-[200%] before:rounded-b-[calc(var(--radius-lg)-1px)] before:bg-linear-to-t before:from-50% before:from-popover"
+						data-slot="select-scroll-down-arrow"
+					>
+						<ChevronDownIcon className="relative size-4" />
+					</SelectPrimitive.ScrollDownArrow>
+				</SelectPrimitive.Popup>
+			</SelectPrimitive.Positioner>
+		</SelectPrimitive.Portal>
+	)
+}
+
+function SelectItem({
+	className,
+	children,
+	hideIndicator = false,
+	...props
+}: SelectPrimitive.Item.Props & {
+	hideIndicator?: boolean
+}) {
+	return (
+		<SelectPrimitive.Item
+			className={cn(
+				'menu-item in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] pr-(--menu-check-reserve) data-selected:font-medium',
+				className,
+			)}
+			data-slot="select-item"
+			{...props}
+		>
+			<SelectPrimitive.ItemText
+				className="min-w-0 flex-1 [&_svg:not([class*='text-'])]:text-muted-foreground"
+				data-slot="select-item-text"
+			>
+				{children}
+			</SelectPrimitive.ItemText>
+			{!hideIndicator && (
+				<SelectPrimitive.ItemIndicator className="menu-check" data-slot="select-item-indicator">
+					<CheckIcon aria-hidden="true" />
+				</SelectPrimitive.ItemIndicator>
+			)}
+		</SelectPrimitive.Item>
+	)
+}
+
+function SelectGroup(props: SelectPrimitive.Group.Props) {
+	return <SelectPrimitive.Group data-slot="select-group" {...props} />
+}
+
+function SelectGroupLabel(props: SelectPrimitive.GroupLabel.Props) {
+	return (
+		<SelectPrimitive.GroupLabel
+			className="menu-caption"
+			data-slot="select-group-label"
+			{...props}
+		/>
+	)
+}
+
+export {
+	Select,
+	SelectTrigger,
+	SelectButton,
+	SelectValue,
+	SelectPopup,
+	SelectPopup as SelectContent,
+	SelectItem,
+	SelectGroup,
+	SelectGroupLabel,
+}

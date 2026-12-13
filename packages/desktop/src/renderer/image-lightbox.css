@@ -1,0 +1,207 @@
+.image-lightbox-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-overlay-scrim);
+	background: color-mix(in srgb, #000 78%, transparent);
+	transition: opacity 160ms ease;
+}
+.image-lightbox {
+	/* The room the picture keeps clear: below the header band (where the window's own buttons are), above
+	   the pager, and a margin at the sides. The picture is sized from the window, not from a grid track,
+	   so a tall picture always ends above the pager and a wide one inside the sides. */
+	--image-lightbox-top: calc(var(--frame-header-height) + 12px);
+	--image-lightbox-bottom: 72px;
+	--image-lightbox-side: 72px;
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-overlay);
+	display: flex;
+	box-sizing: border-box;
+	padding: var(--image-lightbox-top) var(--image-lightbox-side) var(--image-lightbox-bottom);
+	outline: none;
+	transition: opacity 160ms ease;
+}
+@media (max-width: 640px), (max-height: 560px) {
+	.image-lightbox {
+		--image-lightbox-bottom: 60px;
+		--image-lightbox-side: 16px;
+	}
+	.image-lightbox-tools {
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+}
+.image-lightbox-stage {
+	/* The room the picture lives in: it scrolls when a zoomed picture is larger than it. */
+	display: flex;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+.image-lightbox-stage[data-zoomed] {
+	cursor: grab;
+}
+.image-lightbox-stage[data-zoomed]:active {
+	cursor: grabbing;
+}
+.image-lightbox-sizer {
+	/* margin auto centres a small picture and lets a large one scroll from its start. */
+	position: relative;
+	flex: none;
+	margin: auto;
+	width: 1px;
+	height: 1px;
+}
+.image-lightbox-picture {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: block;
+	max-width: none;
+	max-height: none;
+	user-select: none;
+	border-radius: var(--radius-panel);
+	transform: translate(-50%, -50%);
+}
+.image-lightbox-tools {
+	position: absolute;
+	top: calc((var(--frame-header-height) - 36px) / 2);
+	left: 50%;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	max-width: calc(100vw - 2 * var(--image-lightbox-side));
+	padding: 2px 6px;
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, #000 55%, transparent);
+	color: #fff;
+	transform: translateX(-50%);
+}
+.image-lightbox-tool {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	flex: none;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+.image-lightbox-tool:hover:not(:disabled),
+.image-lightbox-tool[aria-pressed="true"] {
+	background: color-mix(in srgb, #fff 16%, transparent);
+}
+.image-lightbox-tool:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.image-lightbox-tool svg {
+	width: 18px;
+	height: 18px;
+}
+.image-lightbox-actual {
+	font-size: var(--text-small);
+	font-variant-numeric: tabular-nums;
+}
+.image-lightbox-percent {
+	min-width: 3.4em;
+	text-align: center;
+	font-size: var(--text-small);
+	font-variant-numeric: tabular-nums;
+}
+.image-lightbox-rule {
+	width: 1px;
+	height: 18px;
+	margin: 0 4px;
+	background: color-mix(in srgb, #fff 24%, transparent);
+}
+.image-lightbox-note {
+	position: absolute;
+	bottom: 56px;
+	left: 50%;
+	margin: 0;
+	color: #fff;
+	font-size: var(--text-small);
+	transform: translateX(-50%);
+}
+.image-lightbox-note:empty {
+	display: none;
+}
+.image-lightbox-missing {
+	color: #fff;
+	font-size: var(--text-small);
+}
+.image-lightbox-close {
+	position: absolute;
+	/* Inside the header band and left of the window's own buttons (the inset is 0 where there are none). */
+	top: calc((var(--frame-header-height) - 36px) / 2);
+	right: calc(var(--frame-controls-inset) + 12px);
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: #fff;
+	cursor: pointer;
+}
+.image-lightbox-close:hover,
+.image-lightbox-step:hover:not(:disabled) {
+	background: color-mix(in srgb, #fff 16%, transparent);
+}
+.image-lightbox-close svg {
+	width: 22px;
+	height: 22px;
+}
+.image-lightbox-pager {
+	position: absolute;
+	bottom: 20px;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	transform: translateX(-50%);
+	color: #fff;
+	font-size: var(--text-small);
+}
+.image-lightbox-step {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+.image-lightbox-step:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.image-lightbox-prev svg {
+	transform: rotate(180deg);
+}
+.image-lightbox-count {
+	min-width: 4.5em;
+	text-align: center;
+}
+.image-lightbox[data-starting-style],
+.image-lightbox[data-ending-style],
+.image-lightbox-backdrop[data-starting-style],
+.image-lightbox-backdrop[data-ending-style] {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .image-lightbox,
+	:root:not([data-motion="full"]) .image-lightbox-backdrop {
+		transition: none;
+	}
+}

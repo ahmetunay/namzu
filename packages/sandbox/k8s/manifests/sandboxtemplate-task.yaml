@@ -1,0 +1,253 @@
+# SandboxTemplate for task sandboxes: no disk, claimed out of the
+# `SandboxWarmPool` this template feeds (see sandboxwarmpool.yaml) or built
+# directly by a pool-less `create()`.
+#
+# BEFORE APPLYING:
+#   - Replace `image` with the built image (see ../README.md "Build and
+#     push the image").
+#   - Confirm `runtimeClassName` against the cluster: `kubectl get
+#     runtimeclass` — see runtimeclass.yaml's own header comment.
+#   - Replace every `namzu.ai/component: host` selector (here and in
+#     networkpolicy.yaml) with the actual label your namzu host Deployment's
+#     pods carry. As shipped it selects nothing, which is a closed door,
+#     not an open one — safe by default, but the host cannot reach an agent
+#     port until this is fixed.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: namzu-task
+  namespace: namzu-sandboxes
+spec:
+  # A pod, not a bare command: this backend copies THIS podTemplate
+  # verbatim into a pool-less Sandbox's spec (packages/sandbox/src/backends
+  # /kubernetes/index.ts's `readSandboxTemplate` / `buildSandboxBody`), and
+  # a `SandboxWarmPool` referencing this template builds its own replicas
+  # from it directly — so everything below applies identically to a warm
+  # (pooled) sandbox and a cold (direct) one.
+  podTemplate:
+    metadata:
+      labels:
+        # The label packages/sandbox/src/backends/kubernetes/objects.ts's
+        # `sandboxTemplateLabel()` writes onto a pool-less Sandbox's pod, so
+        # a translated egress NetworkPolicy's podSelector matches BOTH a
+        # cold sandbox this backend POSTs directly AND a warm one this
+        # pool's replicas already carry from this same podTemplate. The
+        # value MUST equal this SandboxTemplate's own `metadata.name` —
+        # nothing computes or checks that equality for you.
+        sandbox.namzu.ai/template: namzu-task
+    spec:
+      # CONFIRM against the cluster before applying — see this repo's
+      # runtimeclass.yaml. A wrong name here fails pod admission, not
+      # `kubectl apply`.
+      runtimeClassName: kata-qemu
+      # Short, and HALF OF A PAIR with NAMZU_AGENT_SHUTDOWN_DEADLINE_MS in
+      # the env block below — the two numbers have to be read together, and
+      # the workspace template carries the same pair at its own scale.
+      #
+      # WHAT THE SIGNAL STARTS, because this comment used to describe a
+      # handler this repo no longer ships: the guest agent's SIGTERM handler
+      # (packages/sandbox/agent/agent.cjs's `terminate()`) closes its
+      # listener, QUIESCES every process the guest is running through the
+      # routine `quiesce` already uses — there is one implementation of that,
+      # not two — flushes the workspace, and exits 0. It is NOT the prompt
+      # `process.exit(0)`-on-signal it replaced, so the shortness of this
+      # grace period cannot be justified by an exit that costs nothing.
+      #
+      # THE ARITHMETIC, which is why this value had to change with it. The
+      # handler is bounded by NAMZU_AGENT_SHUTDOWN_DEADLINE_MS and by
+      # nothing else, and that bound runs INSIDE this countdown: the kubelet
+      # sends its stop signal to pid 1, the handler drains, and the kubelet
+      # SIGKILLs whatever is left when the countdown reaches zero. Until
+      # round-3 review of #484 this template set no deadline at all, so the
+      # agent's 15000ms default applied — three times this grace period —
+      # and a task pod with anything still running at stop time was killed
+      # mid-drain instead of ending on the `exit 0` the handler's own bound
+      # was supposed to reach. The deadline below is therefore 3000ms, 3s of
+      # these 5: the other 2s is the kubelet's — the time between the
+      # countdown starting and `tini` forwarding the signal, plus the
+      # container teardown once the handler exits. A diskless task pod (no
+      # `volumeClaimTemplates`, no NAMZU_WORKSPACE_DEVICE) has nothing
+      # persistent to flush, so what those 3s buy is a graceful stop of the
+      # guest's own processes rather than a durability wait. Kept non-zero
+      # rather than 0 so an exec genuinely still in flight gets a moment
+      # rather than an immediate SIGKILL.
+      #
+      # RAISING EITHER NUMBER ALONE BREAKS THE PAIR. A deadline at or above
+      # this grace period puts the handler's bound past the kubelet's kill,
+      # so the drain can only ever be truncated, and a grace period at or
+      # below the deadline does the same thing sooner.
+      #
+      # AND WHY THERE IS NO preStop HOOK HERE, which is the same arithmetic
+      # read the other way. The workspace template's hook derives its wait
+      # from the deadline as `ceil(deadline / 1000) + 2` seconds — for the
+      # 3000 below that is 5, the WHOLE of this grace period — so a hook on
+      # this template would spend the entire budget waiting for the drain
+      # and leave the kubelet no room after it. A template that wants the
+      # hook has to raise this grace period first, and a task sandbox has
+      # nothing for the hook's `sync -f` to flush in any case.
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: agent
+          # Replace with the image this repo's Dockerfile builds — see
+          # ../README.md.
+          image: REPLACE_WITH_YOUR_REGISTRY/namzu-sandbox-agent:TAG
+          ports:
+            - name: agent
+              containerPort: 1024
+              protocol: TCP
+          securityContext:
+            # This task template mounts no device (no NAMZU_WORKSPACE_DEVICE
+            # below), so entrypoint.sh's blkid/mkfs.ext4/mount branch never
+            # runs — the pod needs no root, and no capability, at any point
+            # in its life. Unlike sandboxtemplate-workspace.yaml (which DOES
+            # need root, up front, for that branch — see its own comment),
+            # this pod starts as the ids below. entrypoint.sh's own uid
+            # check (`id -u`) takes the non-root branch and execs straight
+            # into `setpriv --no-new-privs -- tini -- node agent.cjs`,
+            # skipping the `--reuid`/`--regid`/`--clear-groups`/`--inh-caps`/
+            # `--bounding-set` flags a root start would otherwise need — see
+            # k8s/entrypoint.sh's header comment for the full branch.
+            #
+            # This is the container-level shape of the Pod Security
+            # Standards `restricted` profile. `runAsUser`/`runAsGroup` MUST
+            # match k8s/Dockerfile's `AGENT_UID`/`AGENT_GID` — entrypoint.sh
+            # trusts the container's actual uid, not these two env vars, so
+            # a mismatch here would run the agent as an id whose files (the
+            # image's own `/workspace`, chowned at build time) it cannot
+            # write to.
+            #
+            # The acquire-time privilege probe
+            # (../../src/backends/kubernetes/privilege-probe.ts) is what
+            # actually proves the AGENT process carries none of this:
+            # CapBnd/CapEff/CapInh/CapPrm all zero, NoNewPrivs 1, checked on
+            # every single acquire rather than trusted from this manifest —
+            # it still refuses a pod that kept a capability because a
+            # template forgot `drop: [ALL]`, non-root or not.
+            runAsUser: 1001
+            runAsGroup: 1001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: NAMZU_AGENT_TCP_PORT
+              value: '1024'
+            - name: NAMZU_WORKSPACE_ROOT
+              value: /workspace
+            # The other half of the pair above — see that comment for the
+            # arithmetic. It bounds the WHOLE SIGTERM handler: close the
+            # listener, quiesce every process the guest is running, flush,
+            # exit 0. It is set here rather than left at the agent's 15000
+            # default because that default outlives this pod's 5s grace
+            # period three times over, which makes the kubelet's SIGKILL —
+            # not the guest's own bound — the thing that decides when the
+            # drain ends.
+            - name: NAMZU_AGENT_SHUTDOWN_DEADLINE_MS
+              value: '3000'
+            - name: NAMZU_AGENT_BIND_TOKEN
+              # The pod's OWN uid, read off the downward API — NEVER a
+              # value this manifest invents, and NEVER shared across pooled
+              # replicas. A shared secret baked in here would turn one
+              # workload's compromise into every pooled instance's
+              # compromise; a per-instance token limits a theft to the one
+              # sandbox it was stolen from.
+              # This credential does and does not protect against. NEVER
+              # trust-on-first-use a value some other channel invents: the
+              # host reads this exact field back from the bound pod's own
+              # `metadata.uid` before it ever dials, so the two sides agree
+              # on the same source of truth by construction.
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+      # No env beyond the keys above is ever injected by a
+      # SandboxClaim — that would force a cold start (see
+      # envVarsInjectionPolicy's default `Disallowed`, unchanged here on
+      # purpose) and defeats the sub-second warm-acquire this template's
+      # pool exists for. Anything a task needs beyond this set belongs in
+      # the image, not in claim-time env.
+  # Reachable at `<name>.<namespace>.svc.cluster.local` — what
+  # `status.sandbox.serviceFQDN` reports back and what the host's transport
+  # dials, so a resumed/rebound pod's new address costs nothing extra.
+  service: true
+  # READ THIS BEFORE TREATING THE BLOCK BELOW AS COVERAGE. The controller
+  # translates it into its OWN managed NetworkPolicy, and that policy's
+  # podSelector is `agents.x-k8s.io/sandbox-template-ref-hash` — a label the
+  # controller writes only onto a Sandbox ADOPTED out of a SandboxWarmPool.
+  # A Sandbox the backend POSTs directly (every workspace, and every task
+  # sandbox created with `warmPoolName` unset) never carries it, so for those
+  # pods this block selects NOTHING and closes NOTHING. Measured on a managed
+  # cluster: pods created that way had ingress enforcement absent entirely and
+  # TCP 1024 answered from every namespace tried, while warm-pool pods — which
+  # do carry the label — dropped every SYN.
+  #
+  # The policy that covers BOTH kinds is the standalone `networkpolicy.yaml`
+  # this repo also ships, which selects `sandbox.namzu.ai/template` by
+  # existence. It is not optional: the backend now LISTS this namespace's
+  # policies before every create and refuses when none of them closes the
+  # agent port on the pod's real labels (`ingress: 'unverified'` is the
+  # explicit opt-out). Keep this block and that file in sync by hand; nothing
+  # cross-checks them.
+  networkPolicyManagement: Managed
+  networkPolicy:
+    ingress:
+      - from:
+          # REPLACE with your namzu host Deployment's own pod label.
+          - podSelector:
+              matchLabels:
+                namzu.ai/component: host
+        ports:
+          - protocol: TCP
+            port: 1024
+    egress:
+      # DNS only — and this list is the WHOLE of what the controller's
+      # managed policy allows, not an addition to a baseline underneath it.
+      # An earlier version of this comment said the managed default
+      # (RFC1918 + the cloud metadata address carved out of 0.0.0.0/0) still
+      # applied underneath; it does not. In agent-sandbox v1.0.2 a template
+      # that sets `networkPolicy` gets THIS egress verbatim, and a template
+      # that omits the block gets that default INSTEAD — so deleting this
+      # block opens the internet rather than falling back to something
+      # narrower. The controller-managed policy is also just another policy
+      # selecting these pods, which the API server unions with every other
+      # one: it is not a floor and it is not a ceiling.
+      #
+      # That is why `config.egress` now refuses a create when any policy
+      # selecting the sandbox pods — this one included — allows more than the
+      # configured translation. A deployment that reaches more than DNS from
+      # inside a sandbox adds those destinations here AND to
+      # networkpolicy.yaml's egress list AND keeps them inside whatever
+      # `config.egress.policy` names, or sets
+      # `egress.verify: 'named-object-only'` and says so out loud.
+      #
+      # DELETE the DNS rule below if config.egress.engine is 'cilium' AND
+      # config.egress.ciliumNarrowing.dnsNames is set — see
+      # networkpolicy.yaml's matching comment for why: this plain L4-only
+      # kube-dns rule cancels the narrowed CiliumNetworkPolicy's own L7 DNS
+      # restriction under Cilium's rule precedence, undoing the narrowing.
+      # Leave it for `engine: 'core'` or a cilium deployment with no
+      # DNS-name narrowing on.
+      #
+      # Left in place with DNS-name narrowing on, the union check (above)
+      # now refuses the create rather than silently doing nothing — under
+      # the default `egress.verify: 'union'` only; `'named-object-only'`
+      # still needs this rule deleted by hand.
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns
+        ports:
+          - protocol: UDP
+            port: 53
+          - protocol: TCP
+            port: 53

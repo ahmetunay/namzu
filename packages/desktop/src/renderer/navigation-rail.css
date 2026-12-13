@@ -1,0 +1,27 @@
+.rail-button[data-popup-open] {
+	background: var(--sidebar-row-active);
+	color: var(--foreground);
+}
+/* A pending update is the Settings gear with a small accent dot. The dot is the
+   only colour: a filled accent circle would stay the loudest thing in the sidebar for days. */
+.rail-update-badge {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: var(--frame-icon-slot);
+	height: var(--frame-icon-slot);
+}
+.rail-update-badge svg {
+	margin: 0;
+}
+.rail-update-badge[data-update]::after {
+	content: "";
+	position: absolute;
+	top: -2px;
+	inset-inline-end: -2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--primary);
+	box-shadow: 0 0 0 1.5px var(--sidebar);
+}

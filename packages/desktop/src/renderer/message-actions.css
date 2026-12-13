@@ -1,0 +1,65 @@
+.message-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	width: fit-content;
+	max-width: 100%;
+	min-height: var(--message-footer-row, 24px);
+}
+.message-footer button:not(.message-time) svg,
+.message-actions > button svg,
+.message-copy-button svg {
+	width: 16px;
+	height: 16px;
+}
+.message-actions > button,
+.message-copy-button {
+	transition: color var(--dur-quick) var(--ease-out), background-color var(--dur-quick)
+		var(--ease-out), box-shadow var(--dur-quick) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .message-actions > button,
+	:root:not([data-motion="full"]) .message-copy-button {
+		transition: none;
+	}
+}
+/* A failed reply's row: the same quiet row, with text items that wrap cleanly at the same gaps. */
+.message-actions.message-actions-wrap {
+	flex-wrap: wrap;
+	row-gap: 2px;
+	width: auto;
+}
+.message-actions-text {
+	font-weight: var(--weight-text);
+	line-height: 1;
+}
+.message-actions-time {
+	display: inline-flex;
+	align-items: center;
+	align-self: center;
+	min-height: 24px;
+	margin-inline-end: 6px;
+}
+/* A button's tooltip reads in two lines: the name in bold, then one plain sentence under it. */
+.message-action-tip {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-width: 232px;
+	padding-block: 3px;
+	text-align: start;
+}
+.message-action-tip-title {
+	font-weight: var(--weight-strong);
+	line-height: 16px;
+}
+.message-action-tip-text {
+	color: var(--muted-foreground);
+	line-height: 16px;
+	text-wrap: pretty;
+}
+/* An action that cannot be used now stays in its place, dimmed, and its tooltip says why. */
+.message-actions > button[aria-disabled="true"] {
+	opacity: 0.45;
+	cursor: default;
+}

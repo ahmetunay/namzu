@@ -1,0 +1,376 @@
+.engine-panel {
+	display: grid;
+	gap: 0;
+	padding: var(--menu-padding);
+}
+.engine-panel-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--menu-caption-block);
+	padding: 0 var(--menu-text-inset);
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.engine-panel-title {
+	margin: 0;
+	font-size: var(--text-caption);
+	font-weight: var(--weight-text);
+	line-height: var(--leading-caption);
+	color: var(--muted-foreground);
+}
+.engine-panel-back {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	gap: 2px;
+	padding: 2px 6px 2px 2px;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	cursor: pointer;
+	transition: background-color 150ms var(--motion-ease);
+}
+.engine-panel-back svg {
+	width: 14px;
+	height: 14px;
+}
+.engine-panel-back:hover {
+	background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.engine-panel-back:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+/* The mark and chevron of the engine in force; the hit area stays at least 24px square. */
+.engine-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	gap: 2px;
+	min-width: 24px;
+	min-height: 24px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--foreground);
+	cursor: pointer;
+	transition: background-color 150ms var(--motion-ease);
+}
+.engine-chip-label {
+	max-width: 110px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.engine-chip svg:last-child {
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+}
+.engine-chip:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.engine-chip:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.engine-chip:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.harness-picker-list {
+	display: grid;
+	gap: 0;
+}
+.harness-picker-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--menu-icon-gap);
+	min-width: 0;
+	min-height: var(--menu-row-height);
+	padding: var(--menu-row-padding-block) var(--menu-check-reserve) var(--menu-row-padding-block)
+		var(--menu-text-inset);
+	border-radius: var(--menu-row-radius);
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+	cursor: pointer;
+	transition: background-color 150ms var(--motion-ease);
+}
+.harness-picker-row:has(.harness-picker-name small) {
+	min-height: var(--menu-row-height-described);
+}
+.harness-picker-row:hover:not([data-disabled]),
+.harness-picker-row:focus-visible {
+	background: var(--menu-highlight);
+}
+.harness-picker-row:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: -2px;
+	box-shadow: var(--focus-ring-inset);
+}
+.harness-picker-row[data-disabled] {
+	color: var(--muted-foreground);
+	cursor: default;
+}
+.harness-picker-name {
+	display: grid;
+	min-width: 0;
+	text-align: start;
+}
+.harness-picker-name small {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.harness-picker-selection {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--menu-check-inset);
+	display: grid;
+	place-items: center;
+	width: var(--menu-check-size);
+}
+.harness-picker-selection svg {
+	width: var(--menu-icon-size);
+	height: var(--menu-icon-size);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .harness-picker-row,
+	:root:not([data-motion="full"]) .engine-chip,
+	:root:not([data-motion="full"]) .engine-panel-back {
+		transition: none;
+	}
+}
+
+/* The two-way switch beside the engine chip: the same quiet control, with the chosen side raised. */
+.surface-switch {
+	display: inline-flex;
+	flex: none;
+	padding: 2px;
+	border-radius: var(--radius-chip);
+	background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.surface-switch button {
+	min-height: 20px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--radius-chip);
+	background: transparent;
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	cursor: pointer;
+	transition: background-color 150ms var(--motion-ease), color 150ms var(--motion-ease);
+}
+.surface-switch button[data-selected] {
+	background: var(--background);
+	color: var(--foreground);
+	box-shadow: var(--shadow-1);
+}
+.surface-switch button:hover:not(:disabled):not([data-selected]) {
+	color: var(--foreground);
+}
+.surface-switch button:focus-visible {
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	box-shadow: var(--focus-ring);
+}
+.surface-switch button:disabled {
+	cursor: default;
+	opacity: 0.55;
+}
+.engine-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* A small dot on the engine mark, and a quiet line in the engine view, for a program that is behind. */
+.engine-chip[data-update="available"] {
+	position: relative;
+}
+.engine-chip[data-update="available"]::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	right: 2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--primary);
+}
+.harness-picker-name .harness-picker-update {
+	color: var(--foreground);
+}
+
+/* A missing engine is a row that opens its install steps, not a dead end. */
+.harness-picker-setup {
+	display: grid;
+	gap: 0;
+}
+.harness-picker-setup > .harness-picker-row {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	text-align: start;
+}
+.harness-picker-setup > .harness-picker-row:hover {
+	background: var(--menu-highlight);
+}
+.harness-picker-howto {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	gap: 2px;
+	margin-inline-start: auto;
+	color: var(--foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.harness-picker-howto svg {
+	width: 12px;
+	height: 12px;
+	color: var(--muted-foreground);
+	transition: transform 150ms var(--motion-ease);
+}
+.harness-picker-howto svg[data-open] {
+	transform: rotate(180deg);
+}
+.engine-install-help {
+	display: grid;
+	gap: 8px;
+	margin: 0 4px 4px;
+	padding: 8px;
+	border-radius: var(--radius-control);
+	background: color-mix(in srgb, var(--foreground) 5%, var(--popover));
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.engine-install-help p {
+	margin: 0;
+}
+.engine-command {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+.engine-command-label {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.engine-command-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 3px 3px 3px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-chip);
+	background: var(--background);
+}
+.engine-command-line code {
+	flex: 1;
+	min-width: 0;
+	color: var(--foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+.engine-command-line > button {
+	flex: none;
+}
+/* A notice card: icon, title and actions on the first line; details and commands below at full width. */
+.notice-card {
+	display: grid;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl, 12px);
+	background: var(--surface);
+}
+.notice-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+}
+.notice-card-icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+}
+.notice-card-title {
+	flex: 1 1 14rem;
+	min-width: 0;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.notice-card-actions {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-left: auto;
+}
+.notice-card-body {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	padding-left: 24px;
+	color: var(--muted-foreground);
+}
+.notice-card-body p {
+	margin: 0;
+}
+@media (max-width: 480px) {
+	.notice-card-actions {
+		flex-basis: 100%;
+		justify-content: flex-start;
+		padding-left: 24px;
+	}
+	.notice-card-body {
+		padding-left: 0;
+	}
+}
+.engine-install-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.engine-install-result {
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+/* One line under the heading says what Desktop and CLI mean for the choice in force. */
+.surface-caption {
+	margin: 0;
+	padding: 0 8px 4px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}

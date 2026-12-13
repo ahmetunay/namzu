@@ -1,0 +1,146 @@
+.models-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.models-row {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: var(--settings-row-padding) 0;
+	/* The hairline between rows is drawn inside the row's top edge, as on every other Settings row. */
+	box-shadow: inset 0 1px 0 var(--border);
+}
+.models-row:first-child {
+	box-shadow: none;
+}
+.models-row-main {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.models-row-copy {
+	min-width: 0;
+	flex: 1 1 220px;
+}
+.models-row-name {
+	margin: 0;
+	font-size: var(--text-interface);
+	font-weight: var(--weight-strong);
+	line-height: var(--leading-interface);
+}
+.models-row-status,
+.models-row-help {
+	margin: var(--settings-copy-gap) 0 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	overflow-wrap: anywhere;
+}
+.models-row-status[data-state="connected"] {
+	color: var(--foreground);
+}
+.models-row-status[data-state="rejected"] {
+	color: var(--error, var(--destructive-foreground));
+}
+.models-key-hint {
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.models-row-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+/* Buttons in a provider row are one height with one corner, like every other Settings control. */
+.models-row-actions button {
+	box-sizing: border-box;
+	height: var(--settings-control-height);
+	min-height: var(--settings-control-height);
+	border-radius: var(--settings-control-radius);
+}
+.models-key-form {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.models-key-label {
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	font-weight: var(--weight-control);
+}
+.models-key-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.models-key-input {
+	flex: 1 1 240px;
+	min-width: 0;
+	height: var(--settings-control-height);
+	padding: 0 10px;
+	border: 1px solid var(--input, var(--border));
+	border-radius: var(--settings-control-radius);
+	background: var(--background);
+	color: var(--foreground);
+	font: inherit;
+	font-size: var(--text-small);
+}
+.models-key-input:focus-visible {
+	outline: none;
+	border-color: var(--field-focus-border);
+}
+.models-key-input[aria-invalid="true"] {
+	border-color: var(--error, var(--destructive-foreground));
+}
+.models-key-problem {
+	margin: 0;
+	color: var(--error, var(--destructive-foreground));
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.models-row-result {
+	display: block;
+	min-height: 0;
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+}
+.models-row-result:empty {
+	display: none;
+}
+.models-row-result[data-tone="good"] {
+	color: var(--foreground);
+}
+.models-row-result[data-tone="bad"] {
+	color: var(--error, var(--destructive-foreground));
+}
+.models-sign-in-value {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.custom-endpoint-fields {
+	display: grid;
+	min-width: 0;
+	gap: 8px;
+}
+
+.custom-endpoint-fields label:not([class]) {
+	display: block;
+}
+
+.custom-endpoint-fields :is(input:not([type="checkbox"]), select, textarea) {
+	display: block;
+	width: 100%;
+	background: var(--background);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	padding: 4px 8px;
+}

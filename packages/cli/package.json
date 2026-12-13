@@ -1,0 +1,111 @@
+{
+	"name": "@namzu/cli",
+	"version": "69.2.0",
+	"description": "Interactive and headless terminal agent for Namzu, with provider discovery, durable sessions, tools and diagnostics.",
+	"keywords": [
+		"namzu",
+		"ai",
+		"agent",
+		"cli",
+		"doctor"
+	],
+	"license": "MIT",
+	"author": "Namzu Contributors",
+	"homepage": "https://namzu.ai",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/bahadirarda/namzu.git",
+		"directory": "packages/cli"
+	},
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"bin": {
+		"namzu": "./dist/bin.js"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"!dist/**/*.test.*",
+		"!dist/**/*.proc-test.*",
+		"!dist/**/__tests__",
+		"!dist/**/__fixtures__",
+		"!dist/**/test-setup.*",
+		"skills",
+		"assets/pal-blender-mcp.py",
+		"assets/pal-godot-mcp.cjs",
+		"assets/pal-godot-mcp-pin.json",
+		"README.md",
+		"CHANGELOG.md"
+	],
+	"scripts": {
+		"build": "tsc --build && node scripts/bundle.mjs && chmod +x dist/bin.js",
+		"dev": "tsc --build --watch",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check src/",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+		"@modelcontextprotocol/client": "^2.3.0",
+		"@namzu/anthropic": "workspace:*",
+		"@namzu/browser": "workspace:*",
+		"@namzu/computer-use": "workspace:*",
+		"@namzu/deepseek": "workspace:^",
+		"@namzu/files": "workspace:*",
+		"@namzu/google": "workspace:^",
+		"@namzu/http": "workspace:*",
+		"@namzu/ollama": "workspace:*",
+		"@namzu/openai": "workspace:*",
+		"@namzu/openrouter": "workspace:*",
+		"@namzu/sandbox": "workspace:^",
+		"@namzu/sdk": "workspace:^",
+		"@namzu/zen": "workspace:^",
+		"@vscode/ripgrep": "1.18.0",
+		"@xterm/addon-serialize": "0.14.0",
+		"@xterm/headless": "6.0.0",
+		"commander": "^14.0.3",
+		"diff": "9.0.0",
+		"highlight.js": "11.11.1",
+		"ink": "7.0.3",
+		"minimatch": "^11.0.8",
+		"oxc-parser": "0.155.0",
+		"quickjs-emscripten-core": "0.32.0",
+		"react": "19.2.6",
+		"string-width": "8.2.1",
+		"undici": "^7.30.1",
+		"yaml": "^2.9.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^1.9.4",
+		"@namzu/analysis": "workspace:*",
+		"@namzu/decision": "workspace:*",
+		"@namzu/telemetry": "workspace:*",
+		"@types/react": "^19.2.15",
+		"docx": "^9.16.2",
+		"esbuild": "0.28.1",
+		"exceljs": "^4.4.0",
+		"ink-testing-library": "^4.0.0",
+		"jszip": "^3.10.2",
+		"pptxgenjs": "^4.0.1",
+		"typescript": "^5.5.0",
+		"vitest": "^4.1.11"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"optionalDependencies": {
+		"@lydell/node-pty": "1.2.0-beta.18",
+		"node-pty": "1.1.0",
+		"sharp": "0.35.5"
+	}
+}

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import {
+	clockLabel,
+	daySeparatorLabel,
+	fullTimeLabel,
+	messageDateLabel,
+	relativeTimeLabel,
+} from './time-format.js'
+
+const at = Date.UTC(2026, 9, 9, 6, 27, 50)
+
+describe('one time convention for the transcript', () => {
+	it('follows the locale’s own 12- or 24-hour habit in the header, the footer and the tooltip alike', () => {
+		const us = { header: daySeparatorLabel(at, 'en-US'), footer: clockLabel(at, 'en-US') }
+		const gb = { header: daySeparatorLabel(at, 'en-GB'), footer: clockLabel(at, 'en-GB') }
+		const usHas12 = (value: string) => /\b(AM|PM)\b/u.test(value)
+		expect([us.header, us.footer, fullTimeLabel(at, 'en-US')].every(usHas12)).toBe(true)
+		expect([gb.header, gb.footer, fullTimeLabel(at, 'en-GB')].some(usHas12)).toBe(false)
+	})
+
+	it('shows hours and minutes in a footer, never seconds', () => {
+		expect(clockLabel(at, 'en-GB')).toMatch(/^\d{1,2}:\d{2}$/u)
+		expect(fullTimeLabel(at, 'en-GB')).toMatch(/\d{1,2}:\d{2}:\d{2}/u)
+	})
+
+	it('writes the day in the same locale as the clock', () => {
+		expect(daySeparatorLabel(at, 'tr-TR')).toContain('Eki')
+		expect(clockLabel(at, 'tr-TR')).toMatch(/^\d{1,2}:\d{2}$/u)
+	})
+})
+
+describe('a message time read as how long ago', () => {
+	// Owner decision (2026-12-06): a message's time reads "Just now", "Past hour", "Today", "Yesterday"...
+	const now = new Date(2026, 11, 6, 15, 0, 0).getTime()
+	const ago = (ms: number) => relativeTimeLabel(now - ms, now, 'en-US')
+	const minute = 60_000
+	const day = 24 * 60 * minute
+	it('steps through the labels', () => {
+		expect(ago(30_000)).toBe('Just now')
+		expect(ago(4 * minute)).toBe('Just now')
+		expect(ago(20 * minute)).toBe('Past hour')
+		expect(ago(2 * 60 * minute)).toBe('Today')
+		expect(relativeTimeLabel(new Date(2026, 11, 5, 23, 0).getTime(), now, 'en-US')).toBe(
+			'Yesterday',
+		)
+		expect(ago(3 * day)).toBe('Past week')
+		expect(ago(15 * day)).toBe('Past month')
+		expect(ago(100 * day)).toBe('Past year')
+		expect(ago(500 * day)).toMatch(/2025/u)
+	})
+	it('writes the hover date with minutes and no seconds', () => {
+		expect(messageDateLabel(new Date(2026, 11, 6, 1, 53).getTime(), 'en-US')).toBe(
+			'Dec 6, 2026, 1:53 AM',
+		)
+	})
+})

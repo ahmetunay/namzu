@@ -1,0 +1,120 @@
+# Standalone, operator-applied core NetworkPolicy — the PRIMARY boundary on
+# every sandbox this backend creates, and REQUIRED: skipping this one file
+# is what used to leave the agent port open from the whole cluster while
+# three other pieces of shipped text said it was covered.
+#
+# The backend never creates or edits this object — same
+# operator-applies-the-boundary precedent as the docker backend's network.
+# What it does, before every create and by default, is LIST this namespace's
+# NetworkPolicy objects (and, under `ingress.engine: 'cilium'`, that CNI's
+# policy CRD too) and refuse unless one of them enforces ingress on the pod's
+# real labels and none of them admits a wide-open peer on the agent port. It
+# never GETs this object BY NAME: a name proves an object exists, not that
+# its selector still matches these pods. A deployment that closes the port
+# somewhere a namespaced Role cannot read sets `ingress: 'unverified'` on the
+# backend config and says so out loud.
+#
+# BEFORE APPLYING: replace `namzu.ai/component: host` with the actual label
+# your namzu host Deployment's pods carry — see sandboxtemplate-task.yaml's
+# own header comment, which needs the identical fix for its inline
+# `networkPolicy` block.
+#
+# NOT the same object as packages/sandbox/src/backends/kubernetes/
+# egress-policy.ts's own verified target. That module's
+# `verifyEgressPolicyApplied` only runs when the backend's `config.egress`
+# is configured, GETs an EGRESS-ONLY object named `<sandboxTemplateName>
+# -egress` (e.g. `namzu-task-egress`), and checks a podSelector matching
+# ONE template's label value plus `policyTypes: ['Egress']` exactly. This file is the
+# baseline that applies REGARDLESS of whether `config.egress` is ever set,
+# selects every sandbox this backend produces from EITHER SandboxTemplate
+# by label existence rather than one template's specific value, and covers
+# ingress too. If you DO set `config.egress`, apply that second, narrower
+# object as well — NetworkPolicies selecting the same pods union their
+# allow-lists, they do not replace each other. That union is why the ingress
+# check refuses on ONE open rule however many closed ones sit beside it, and
+# it cuts the same way outbound: the egress union check reads THIS file's
+# `egress` list too, and refuses the create if anything in it reaches
+# further than `config.egress.policy` allows. The placeholder rule below is
+# the usual first casualty — under `deny-all` or `no-network` it has to go,
+# and under `public-internet` it has to stay inside the public ranges.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: namzu-sandbox-baseline
+  namespace: namzu-sandboxes
+spec:
+  # Every pod this backend creates carries this label, whichever
+  # SandboxTemplate built it — packages/sandbox/src/backends/kubernetes/
+  # objects.ts's `sandboxTemplateLabel()` — so `Exists` rather than a
+  # specific `matchLabels` value covers namzu-task AND namzu-workspace (and
+  # any template added later) with one object instead of one per template.
+  podSelector:
+    matchExpressions:
+      - key: sandbox.namzu.ai/template
+        operator: Exists
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Default-deny ingress except this one rule: only the namzu host's own
+    # pods, only on the guest agent's port. Nothing else reaches a sandbox
+    # pod inbound at all — not another tenant's sandbox, not another
+    # namespace, nothing.
+    - from:
+        - podSelector:
+            matchLabels:
+              namzu.ai/component: host
+      ports:
+        - protocol: TCP
+          port: 1024
+  egress:
+    # DNS. Every sandbox needs to resolve names for anything it is allowed
+    # to reach at all.
+    #
+    # DELETE THIS RULE if config.egress.engine is 'cilium' AND
+    # config.egress.ciliumNarrowing.dnsNames is set (see
+    # packages/sandbox/src/backends/kubernetes/egress-policy.ts). The narrowed
+    # `CiliumNetworkPolicy` this backend then computes carries its OWN L7
+    # DNS rule restricting which names the sandbox may resolve — but Cilium's
+    # own precedence rule says "when an L4 rule and a similar L4 rule with L7
+    # rules are both specified, the L7 portions of the latter rule will have
+    # no effect", and this rule is exactly that plain L4-only kube-dns
+    # allowance, selecting the same pods on the same port. Left in place, it
+    # cancels the narrowing: every name resolves again regardless of the
+    # configured allowlist. Leave it as it is for `engine: 'core'` or a
+    # cilium deployment that never sets `ciliumNarrowing.dnsNames` — neither
+    # has an L7 DNS rule here for this one to cancel, and every sandbox
+    # still needs SOME rule granting cluster DNS.
+    #
+    # This is now enforced, not only documented: with `egress.verify` at its
+    # default `'union'`, the backend reads THIS object too, on every create,
+    # and refuses with `KubernetesEgressPolicyUnionError`
+    # ('policy-widens-egress', naming this policy) rather than silently
+    # letting `ciliumNarrowing.dnsNames` do nothing — see
+    # `EgressAllowance.dnsNarrowedTo` / `reachesResolverAtDnsPort` in
+    # egress-policy.ts. `egress.verify: 'named-object-only'` does not run
+    # that check, so a deployment on that setting still has to delete this
+    # rule by hand.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # TODO: this deployment's allowed egress destinations. The placeholder
+    # below is an RFC 5737 documentation range (guaranteed non-routable) so
+    # an operator who forgets to edit this gets a sandbox that can resolve
+    # names and reach nothing real, rather than one that silently reaches
+    # everything.
+    - to:
+        - ipBlock:
+            cidr: 203.0.113.0/24
+      ports:
+        - protocol: TCP
+          port: 443

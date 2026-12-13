@@ -1,0 +1,6 @@
+{
+  "keyId": "dev-license-1",
+  "algorithm": "ed25519",
+  "publicKey": "bqLYdUjdQ1WFzU2yPRQBowG0am49t77vbsD9J0K6cPs=",
+  "purpose": "DEV ONLY: tests; a release build never trusts it"
+}

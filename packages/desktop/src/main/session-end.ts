@@ -1,0 +1,36 @@
+/** The system can end the process as soon as the event handler returns. */
+export function createSessionEndFlush(options: {
+	flushSidebar(): void
+	flushViewState(): void
+	saveWindowBounds(): void
+	markCleanShutdown(): void
+	onError(error: unknown): void
+	/** Runs first: nothing that outlives the app (an installer) may start while the session ends. */
+	endSession?(): void
+}): () => void {
+	let started = false
+	return function flushForSessionEnd() {
+		if (started) return
+		started = true
+		try {
+			options.endSession?.()
+		} catch (error) {
+			options.onError(error)
+		}
+		let failed = false
+		for (const flush of [options.flushSidebar, options.flushViewState, options.saveWindowBounds]) {
+			try {
+				flush()
+			} catch (error) {
+				failed = true
+				options.onError(error)
+			}
+		}
+		if (failed) return
+		try {
+			options.markCleanShutdown()
+		} catch (error) {
+			options.onError(error)
+		}
+	}
+}

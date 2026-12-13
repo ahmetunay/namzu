@@ -1,0 +1,215 @@
+Third-party UI source notices
+
+The desktop shell is Namzu. The following source code was adapted and is
+redistributed under its original license; these records identify provenance,
+not a dependency on either application's runtime or an endorsement.
+
+1. T3 Code — MIT
+Copyright (c) 2026 T3 Tools Inc.
+Source: https://github.com/pingdotgg/t3code
+Revision: c18e5ea6ed741443a8ec4a5d22d4b6939b0ecd21
+Original files:
+ apps/web/src/components/ui/{button,input,textarea,popover,select,tooltip,empty,collapsible,sidebar,combobox,scroll-area}.tsx
+ apps/web/src/components/chat/{ComposerSurface,ComposerControl,ComposerBanner,ComposerPrimaryActions,ComposerPendingApprovalPanel,ComposerPendingApprovalActions,ChatComposer,MessagesTimeline,ChangedFilesTree}.tsx
+ apps/web/src/components/{WorkspacePageHeader,WorkspaceBreadcrumb,Sidebar,NoActiveThreadState}.tsx
+ apps/web/src/components/Sidebar.motion.ts
+ apps/web/src/components/sidebar/SidebarThreadHeader.tsx
+ apps/web/src/components/sidebar/SidebarChrome.tsx
+ apps/web/src/components/SidebarStageBackdrop.tsx
+ apps/web/src/components/diffs/StyledDiffCodeView.tsx
+ apps/web/src/lib/diffRendering.ts
+ packages/shared/src/themePalettes.ts
+ apps/web/src/index.css (compact geometry tokens and active-tool highlight)
+Local files: src/renderer/ui/*, composer-surface.tsx, composer-control.tsx,
+sidebar-thread-header.tsx, sidebar-motion.ts, thread-card.tsx,
+workspace-page-header.tsx, workspace-breadcrumb.tsx, changed-files-card.tsx, diff-theme.ts,
+composer.tsx, composer-banner.tsx, composer-approval.tsx, header-backdrop.tsx,
+message.tsx, sidebar.tsx, style.css and theme.css.
+Changes: relative imports and formatting; extracted stateless sidebar primitives;
+removed peer-specific theme selectors/store/resize integration; ported stateless
+blueprint SVG/header chrome, resting editor and compact pending-approval branches;
+selected the
+normal light/dark palette and exported its semantic tokens to local CSS;
+changed canvas/sidebar and action accents to the Namzu CLI palette; adapted the
+active-tool shine animation with local tokens and reduced-motion support.
+Composed card, timeline, titlebar and composer render branches use Namzu state
+and handlers. Project/branch metadata only appears where the Namzu host has it.
+The completed-change list is scoped to runtime receipts. The diff viewer uses
+the same installed library and source CSS adapter; peer runtime stores, network
+access, edit actions and worker virtualization were not imported.
+Full license: licenses/ui-primitives-MIT.txt
+
+2. ZCode — Apache-2.0
+Copyright 2026 Z.AI Co., Ltd
+Source: https://github.com/zai-org/ZCode
+Revision: 29628c9acdb81b703bbd4080c207a0e7ce5e276e
+Original files:
+ packages/ui/src/components/ai-elements/message.tsx
+ packages/ui/src/ChatErrorBanner.tsx
+ packages/ui/src/WorkspaceSidebar/WorkspacePurposeSection.tsx
+Local file: src/renderer/chat-error-banner.tsx. The earlier message/group frames
+were replaced by the main composition; their mandatory provenance
+and upstream notices remain recorded here.
+Changes: the error frame uses Namzu error/actions and retains full readable text. Original attribution follows:
+
+Derived from vercel/ai-elements (packages/elements/src/message.tsx).
+Copyright 2023 Vercel, Inc. Licensed under Apache-2.0.
+Modified by ZCode: local integration, formatting and adaptations.
+
+Full license: licenses/ui-layout-Apache-2.0.txt
+Original upstream NOTICE: licenses/ui-layout-NOTICE.txt
+
+3. Remix Icon v4.9.0 — Remix Icon License v1.0
+Copyright (c) 2017–2026 Remix Design.
+Source: https://github.com/Remix-Design/RemixIcon
+Revision: 019480ec14b97959a1ad35c3de302a224714b068
+Original files: selected SVGs in icons/{Arrows,Buildings,Business,Design,Development,Device,
+Document,Editor,Logos,Media,System,Weather}.
+Local file: src/renderer/icons.tsx.
+Changes: unchanged visible path data is rendered by one local React wrapper.
+Selected navigation variants use the original home-4-fill, folders-fill,
+time-fill and puzzle-fill SVGs alongside rounded Lucide outline components. This hybrid
+adaptation does not claim that the design screenshot uses either family.
+Provider glyphs represent only their corresponding configured services. Generic
+cloud or server icons identify other remote or local routes. These assets do not
+represent Namzu's own identity.
+Full license: licenses/ui-icons-license.txt
+
+4. Lucide React v0.564.0 — ISC; Feather-derived portions MIT
+Source: https://github.com/lucide-icons/lucide
+Original files: installed lucide-react dist/esm/icons/{house,folders,folder-closed,
+clock,panel-left,square-pen,ellipsis,message-square,folder-open,user-round}.js and the package's default SVG attributes.
+Local file: src/renderer/icons.tsx.
+Changes: the existing package components are wrapped to default aria-hidden and
+forward caller SVG props. Original geometry, rounded stroke caps and joins are
+unchanged.
+The full installed package license follows:
+
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2026 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Other installed runtime packages retain their package-level licenses. No peer
+application logos, fonts or raster image assets were copied.
+
+5. Three.js — MIT
+Copyright © 2010-2026 three.js authors
+Package: three@0.186.1, https://threejs.org/
+The Namzu Pal scene uses the renderer and RoundedBoxGeometry addon. Character
+geometry, SVG fallback and animation are original Namzu implementation.
+Full license: licenses/pal-character-three-MIT.txt
+
+6. noVNC — MPL-2.0 (core), MIT (pako)
+Package: @novnc/novnc@1.7.0, https://github.com/novnc/noVNC/tree/v1.7.0
+Unmodified core viewer renders the Pal guest framebuffer. No noVNC app UI,
+fonts or image assets are used. Corresponding source: the versioned upstream
+repository above. Core and incorporated license notices are retained in
+licenses/pal-novnc-LICENSE.txt, licenses/pal-novnc-MPL-2.0.txt and
+licenses/pal-novnc-pako-MIT.txt; individual source headers remain upstream. The authors list, DES notice and
+BSD license texts are retained alongside those license files.
+
+7. ws — MIT
+Package: ws@8.21.3, https://github.com/websockets/ws/tree/8.21.3
+Used by the native loopback viewer proxy. Full license: licenses/pal-ws-MIT.txt.
+
+8. ignore 7.0.12 — MIT
+Package: https://github.com/kaelzhang/node-ignore
+Used by the file panel to hide gitignored paths. Full license: licenses/files-ignore-MIT.txt.
+
+9. yaml 2.9.1 — ISC
+Package: https://github.com/eemeli/yaml
+Used by the file panel to parse Markdown frontmatter. Full license: licenses/files-yaml-ISC.txt.
+
+10. Headless Tree 1.7.0 (@headless-tree/core, @headless-tree/react) — MIT
+Package: https://github.com/lukasbach/headless-tree
+Used by the file panel tree. Full license: licenses/files-headless-tree-MIT.txt.
+
+11. TanStack Virtual 3.14.13 (@tanstack/react-virtual) — MIT
+Package: https://github.com/TanStack/virtual
+Used by the file panel to virtualise long lists. Full license: licenses/files-tanstack-react-virtual-MIT.txt.
+
+12. fuzzysort 4.0.2 — MIT
+Package: https://github.com/farzher/fuzzysort
+Used by the file panel quick filter. Full license: licenses/files-fuzzysort-MIT.txt.
+
+13. remark-frontmatter 5.0.0 — MIT
+Package: https://github.com/remarkjs/remark-frontmatter
+Used to hide the frontmatter block in rendered Markdown. Full license: licenses/files-remark-frontmatter-MIT.txt.
+
+14. @pierre/diffs 1.5.2 — Apache-2.0
+Package: https://github.com/pierrecomputer/pierre
+Used to draw diffs and file source (with its Apache-2.0 @pierre/theme 2.0.0 and @pierre/theming 1.0.1). Full license: licenses/files-pierre-diffs-Apache-2.0.txt.
+Bundled with it: diff 9.0.0 (BSD-3-Clause), shiki 4.4.3 and @shikijs/transformers 4.4.3 (MIT), hast-util-to-html 9.0.5 (MIT). lru_map 0.4.1 declares MIT in its package.json and ships no license text. License texts of the others: licenses/files-pierre-diffs-dependencies.txt.
+
+15. Geist, Geist Mono, Geist Pixel (Square) and Geist Serif (variable), release v1.9.2 — SIL Open Font License 1.1
+Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)
+Copyright 2026 The Geist Pixel Project Authors (https://github.com/vercel/geistpixel-font.git), the notice inside fonts/GeistPixel-Square.woff2
+Source: https://github.com/vercel/geist-font
+Files, unmodified: fonts/Geist-wght.woff2, fonts/Geist-Italic-wght.woff2, fonts/GeistMono-wght.woff2, fonts/GeistPixel-Square.woff2, fonts/GeistSerifVF.woff2
+Used as the typefaces of the interface and of code, (Geist Pixel) for a few large words, and (Geist Serif) for the word Namzu at the top of the sidebar, the title of Customize and the headings of a document page. The copyright notice and the license text travel with the files in fonts/OFL.txt. Full license: licenses/fonts-geist-OFL.txt.
+
+16. pdfjs-dist 6.5.438 — Apache-2.0
+Package: https://github.com/mozilla/pdf.js
+Used by the document viewer to draw PDF files. Full license: licenses/viewer-pdfjs-Apache-2.0.txt.
+
+17. docx-preview 0.4.1 — Apache-2.0
+Package: https://github.com/VolodymyrBaydalka/docxjs
+Used by the document viewer to lay out Word documents as pages. Full license: licenses/viewer-docx-preview-Apache-2.0.txt.
+
+18. JSZip 3.10.2 — MIT (offered under MIT or GPL-3.0-or-later; used under MIT)
+Package: https://github.com/Stuk/jszip
+Used by the document viewer to open Office packages, and by the Word fallback below. Full license: licenses/viewer-jszip-MIT.txt.
+
+19. mammoth 1.13.1 — BSD-2-Clause
+Package: https://github.com/mwilliamson/mammoth.js
+Used by the document viewer to show a plainer view of a Word document that cannot be laid out as pages. Full license: licenses/viewer-mammoth-BSD-2-Clause.txt.
+Bundled with it (the prebuilt browser build): @xmldom/xmldom 0.8.15, base64-js 1.5.1, underscore 1.13.8 and xmlbuilder 10.1.1 (MIT); lop 0.4.2 and dingbat-to-unicode 1.0.2 (BSD-2-Clause). JSZip bundles pako 1.0.11 (MIT and Zlib).
+
+20. SheetJS Community Edition 0.20.3 (published as @e965/xlsx, the same files as the maintainer's own release) — Apache-2.0
+Package: https://git.sheetjs.com/sheetjs/sheetjs
+Used by the document viewer to read the cells, formulas, number formats, merges and column widths of a spreadsheet. Full license: licenses/viewer-sheetjs-Apache-2.0.txt.
+
+21. Univer 1.6.3 (@univerjs/presets and @univerjs/preset-sheets-core, with the @univerjs packages they depend on) — Apache-2.0
+Package: https://github.com/dream-num/univer
+Used by the document viewer to draw a spreadsheet read-only: the grid, the sheet tabs, the name box and formula bar, and the calculation of formulas that carry no stored result. Full license: licenses/viewer-univer-Apache-2.0.txt.
+Its own dependencies, each under its own license and none of them copyleft (MIT, ISC, BSD-3-Clause or Apache-2.0): rxjs, react, react-dom, ot-json1, ot-text-unicode, kdbush, protobufjs with its @protobufjs packages, and @grpc/grpc-js. Where one is drawn into the viewer's bundle its notice is the one in its own package.
+
+22. ripgrep 15.0.0 (the binary, carried by @vscode/ripgrep 1.18.0 and its platform packages) — MIT (ripgrep is offered under MIT or the Unlicense; used under MIT)
+Package: https://github.com/BurntSushi/ripgrep and https://github.com/microsoft/vscode-ripgrep
+Run as a separate program by the grep and glob tools to search files, and put on the end of the shell's PATH so the command rg works there. It sits in the cli folder of the installed app (cli/node_modules/@vscode/ripgrep-<platform>-<cpu>/bin) next to a copy of its package licence. Full license: licenses/search-ripgrep-MIT.txt.

@@ -1,0 +1,115 @@
+/* The width never reads --available-width: that is the room beside the trigger before the popup is slid back
+   inside the window, so a popup sized by it is measured narrow, left where it is, and then grows past the edge. */
+.composer-permission-menu {
+	width: min(var(--menu-max-width), calc(100vw - 16px));
+	max-width: calc(100vw - 16px);
+}
+.composer-permission-panel {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: var(--menu-padding);
+	overscroll-behavior: contain;
+}
+.composer-permission-title {
+	display: flex;
+	align-items: center;
+	height: var(--menu-caption-block);
+	padding: 0 var(--menu-text-inset);
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-caption);
+}
+.composer-permission-option {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--menu-icon-gap);
+	width: 100%;
+	min-height: var(--menu-row-height-described);
+	padding: var(--menu-row-padding-block) var(--menu-text-inset);
+	border-radius: var(--menu-row-radius);
+	color: var(--popover-foreground);
+	text-align: start;
+	outline: none;
+	cursor: pointer;
+	transition: background-color 120ms var(--motion-ease), color 120ms var(--motion-ease);
+}
+/* Focus is the highlight: arrow keys move it without committing. */
+.composer-permission-option:hover,
+.composer-permission-option:focus-visible {
+	background: var(--menu-highlight);
+}
+.composer-permission-option:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.composer-permission-icon {
+	flex: none;
+	width: var(--menu-icon-size);
+	height: var(--leading-interface);
+	color: var(--muted-foreground);
+}
+.composer-permission-copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.composer-permission-label {
+	padding-inline-end: calc(var(--menu-check-reserve) + 18px);
+	font-size: var(--text-interface);
+	font-weight: var(--weight-control);
+	line-height: var(--leading-interface);
+}
+.composer-permission-description {
+	color: var(--muted-foreground);
+	font-size: var(--text-small);
+	font-weight: var(--weight-text);
+	line-height: var(--leading-small);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+/* Full access reads as a warning; --warning-foreground is AA in both themes. */
+.composer-permission-option[data-warning] .composer-permission-icon,
+.composer-permission-option[data-warning] .composer-permission-label {
+	color: var(--warning-foreground);
+}
+.composer-permission-check {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: calc(var(--menu-check-inset) + 18px);
+	display: grid;
+	place-items: center;
+	width: var(--menu-check-size);
+	color: var(--foreground);
+}
+.composer-permission-number {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--menu-check-inset);
+	display: grid;
+	place-items: center;
+	min-width: 12px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.composer-permission-check > svg {
+	width: var(--menu-icon-size);
+	height: var(--menu-icon-size);
+}
+.composer-permission-control[data-composer-permission],
+.normal-composer-shell .composer-permission-control[data-composer-permission] {
+	color: var(--muted-foreground);
+}
+.composer-permission-control[data-composer-permission="auto"],
+.normal-composer-shell .composer-permission-control[data-composer-permission="auto"] {
+	color: var(--warning-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .composer-permission-option {
+		transition: none;
+	}
+}

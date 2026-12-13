@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// Bundle the CLI into a code-split ES module tree under dist/.
+//
+// `tsc --build` emits only the declarations (tsconfig: emitDeclarationOnly). This script
+// writes every runtime file: `dist/bin.js` (the published bin), `dist/index.js` (the package
+// export), and the shared chunks. Static imports are merged;
+// every `import()` stays its own chunk, so the lazy command graph still loads lazily.
+//
+// What stays external (optional, native, or found by name or path at run time) is listed in
+// scripts/externals.mjs, which the Desktop installer's staging also reads.
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, posix, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { productionDefine } from './bundle-options.mjs'
+import { external } from './externals.mjs'
+
+const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const srcDir = join(pkgDir, 'src')
+const outDir = join(pkgDir, 'dist')
+const ROOT_TOKEN = '__NAMZU_DIST_ROOT__'
+
+const entries = {
+	bin: join(srcDir, 'bin.ts'),
+	index: join(srcDir, 'index.ts'),
+	// The SDK this bundle carries, as a module the optional packages are pointed at (sdk-peer-hook.ts).
+	'sdk-peer': join(srcDir, 'sdk-peer.ts'),
+	// The process that parses for the code index. It is forked by path, so it is an
+	// entry of its own rather than a chunk.
+	'analysis-host': join(srcDir, 'integrations/analysis/host-entry.ts'),
+}
+
+/**
+ * `import.meta.url` in this package's own sources names the file's place in the old one-file-per-
+ * module layout (`../package.json`, `../../skills/`, `bin.js` next to it). A merged chunk sits
+ * somewhere else, so each use is rewritten to that original path under the dist root, which is
+ * located at run time from the file the code actually landed in.
+ */
+const importMetaUrl = {
+	name: 'import-meta-url',
+	setup(b) {
+		b.onLoad({ filter: /\.tsx?$/ }, (args) => {
+			if (!args.path.startsWith(srcDir + sep) || args.path.endsWith('.test.ts')) return undefined
+			const text = readFileSync(args.path, 'utf8')
+			if (!text.includes('import.meta.url')) return undefined
+			const original = posix.join(
+				...relative(srcDir, args.path).split(sep).slice(0, -1),
+				`${posix.basename(args.path).replace(/\.tsx?$/, '')}.js`,
+			)
+			const replaced = text.replaceAll(
+				'import.meta.url',
+				`(${ROOT_TOKEN} + ${JSON.stringify(original)})`,
+			)
+			return { contents: replaced, loader: args.path.endsWith('x') ? 'tsx' : 'ts' }
+		})
+		// The SDK reads its own package.json for VERSION; next to a chunk that is this package's.
+		b.onLoad({ filter: /sdk[\\/]dist[\\/]version\.js$/ }, (args) => {
+			const manifest = JSON.parse(readFileSync(join(dirname(args.path), '..', 'package.json'), 'utf8'))
+			return {
+				contents: `export const VERSION = ${JSON.stringify(manifest.version)}\n`,
+				loader: 'js',
+			}
+		})
+	},
+}
+
+function* walk(dir) {
+	for (const name of readdirSync(dir)) {
+		const path = join(dir, name)
+		if (statSync(path).isDirectory()) yield* walk(path)
+		else yield path
+	}
+}
+
+// Previous bundle output only: declarations (.d.ts, .d.ts.map) are tsc's and stay.
+for (const path of [...walk(outDir)]) {
+	if (/\.js(\.map)?$/.test(path) && !/\.d\.ts/.test(path)) rmSync(path)
+}
+
+const result = await build({
+	entryPoints: entries,
+	outdir: outDir,
+	bundle: true,
+	splitting: true,
+	format: 'esm',
+	platform: 'node',
+	target: 'node22',
+	sourcemap: true,
+	sourcesContent: false,
+	keepNames: true,
+	external,
+	chunkNames: 'chunks/[name]-[hash]',
+	logLevel: 'warning',
+	metafile: true,
+	absWorkingDir: pkgDir,
+	banner: {
+		js: "import { createRequire as __namzuCreateRequire } from 'node:module';\nconst require = __namzuCreateRequire(import.meta.url);",
+	},
+	plugins: [importMetaUrl],
+	jsx: 'automatic',
+	define: productionDefine,
+	tsconfig: join(pkgDir, 'tsconfig.json'),
+	treeShaking: true,
+})
+
+// Resolve each file's dist root now that its place is known.
+let rewritten = 0
+for (const path of Object.keys(result.metafile.outputs)) {
+	if (!path.endsWith('.js')) continue
+	const file = resolve(pkgDir, path)
+	const text = readFileSync(file, 'utf8')
+	if (!text.includes(ROOT_TOKEN)) continue
+	const depth = relative(outDir, dirname(file)).split(sep).filter(Boolean).length
+	const rel = depth === 0 ? './' : '../'.repeat(depth)
+	writeFileSync(
+		file,
+		text.replaceAll(ROOT_TOKEN, `new URL(${JSON.stringify(rel)}, import.meta.url).href`),
+	)
+	rewritten++
+}
+// The document helpers the `document` skill runs by path (`node dist/office/word.mjs ...`): three
+// self-contained files, one per format, so a machine with no extra installs can make a Word,
+// spreadsheet or slide file with the Node the engine already runs on. Their libraries are bundled
+// in; nothing here is resolved from node_modules at run time.
+const officeResult = await build({
+	entryPoints: {
+		word: join(srcDir, 'office/entry-word.ts'),
+		sheet: join(srcDir, 'office/entry-sheet.ts'),
+		slides: join(srcDir, 'office/entry-slides.ts'),
+	},
+	outdir: join(outDir, 'office'),
+	outExtension: { '.js': '.mjs' },
+	bundle: true,
+	format: 'esm',
+	platform: 'node',
+	target: 'node22',
+	minify: true,
+	metafile: true,
+	logLevel: 'warning',
+	absWorkingDir: pkgDir,
+	banner: {
+		js: "import { createRequire as __namzuCreateRequire } from 'node:module';\nconst require = __namzuCreateRequire(import.meta.url);",
+	},
+	tsconfig: join(pkgDir, 'tsconfig.json'),
+})
+// The helpers carry other people's code inside them, so their licence texts travel with them.
+{
+	const packages = new Map()
+	for (const input of Object.keys(officeResult.metafile.inputs)) {
+		const at = input.lastIndexOf('node_modules/')
+		if (at < 0) continue
+		const rest = input.slice(at + 'node_modules/'.length).split('/')
+		const name = rest[0]?.startsWith('@') ? `${rest[0]}/${rest[1]}` : rest[0]
+		if (!name || packages.has(name)) continue
+		packages.set(name, join(pkgDir, input.slice(0, at), 'node_modules', name))
+	}
+	let notices = 'Third-party code bundled into the document helpers (word.mjs, sheet.mjs, slides.mjs).\n'
+	for (const [name, dir] of [...packages].sort(([a], [b]) => a.localeCompare(b))) {
+		let info = {}
+		try {
+			info = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+		} catch {}
+		const licenseFile = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.|$)/i.test(f))
+		const text = licenseFile ? readFileSync(join(dir, licenseFile), 'utf8').trim() : ''
+		notices += `\n----\n${name}@${info.version ?? '?'} (${typeof info.license === 'string' ? info.license : 'see package'})\n${text}\n`
+	}
+	writeFileSync(join(outDir, 'office', 'THIRD-PARTY-NOTICES.txt'), notices)
+}
+mkdirSync(outDir, { recursive: true })
+const files = Object.keys(result.metafile.outputs).filter((p) => p.endsWith('.js')).length
+process.stdout.write(`bundled ${files} files (${rewritten} resolve their dist root)\n`)

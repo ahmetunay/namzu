@@ -1,0 +1,92 @@
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
+		"lib": [
+			"ES2022"
+		],
+		"types": [
+			"node"
+		],
+		"strict": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"resolveJsonModule": true,
+		"declaration": true,
+		"declarationMap": true,
+		"sourceMap": true,
+		"outDir": "./dist",
+		"rootDir": "./src"
+	},
+	"references": [
+		{
+			"path": "./packages/files"
+		},
+		{
+			"path": "./packages/sdk"
+		},
+		{
+			"path": "./packages/cli"
+		},
+		{
+			"path": "./packages/telemetry"
+		},
+		{
+			"path": "./packages/computer-use"
+		},
+		{
+			"path": "./packages/decision"
+		},
+		{
+			"path": "./packages/browser"
+		},
+		{
+			"path": "./packages/providers/bedrock"
+		},
+		{
+			"path": "./packages/providers/openrouter"
+		},
+		{
+			"path": "./packages/providers/ollama"
+		},
+		{
+			"path": "./packages/providers/lmstudio"
+		},
+		{
+			"path": "./packages/providers/http"
+		},
+		{
+			"path": "./packages/providers/deepseek"
+		},
+		{
+			"path": "./packages/providers/openai"
+		},
+		{
+			"path": "./packages/providers/anthropic"
+		},
+		{
+			"path": "./packages/lsp"
+		},
+		{
+			"path": "./packages/analysis"
+		},
+		{
+			"path": "./packages/live"
+		},
+		{
+			"path": "./packages/ag-ui"
+		},
+		{
+			"path": "./packages/providers/zen"
+		},
+		{
+			"path": "./packages/providers/google"
+		},
+		{
+			"path": "./packages/desktop"
+		}
+	],
+	"files": []
+}

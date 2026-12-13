@@ -1,0 +1,178 @@
+.plan-row[data-tone="muted"] .plan-label,
+.plan-touched .plan-label {
+	color: var(--muted-foreground);
+}
+.plan-row[data-tone="normal"] .plan-label {
+	color: var(--foreground);
+}
+.plan-steps {
+	list-style: none;
+	margin: 0;
+	padding: 4px var(--turn-block-inset);
+	display: grid;
+	gap: 2px;
+}
+.plan-steps li {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	color: var(--foreground);
+}
+.plan-steps li[data-status="completed"] {
+	color: var(--muted-foreground);
+}
+.plan-steps li[data-status="failed"] .plan-mark {
+	color: var(--error-foreground);
+}
+.plan-mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+}
+.plan-mark svg {
+	width: 14px;
+	height: 14px;
+}
+.plan-pending-mark {
+	width: 9px;
+	height: 9px;
+	border: 1.5px solid var(--icon-muted);
+	border-radius: 50%;
+	box-sizing: border-box;
+}
+.plan-spinner {
+	animation: plan-spin 1s linear infinite;
+}
+@keyframes plan-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.plan-subject {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The status word is for assistive technology and the tooltip, not for the eye. */
+.plan-state {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.plan-more {
+	margin: 0 0 4px var(--turn-block-inset);
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: var(--muted-foreground);
+	font: inherit;
+	font-size: var(--text-small);
+	cursor: pointer;
+}
+.plan-more:hover,
+.plan-more:focus-visible {
+	color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .plan-spinner {
+		animation: none;
+	}
+}
+/*
+ * The plan of a turn: one card at the top of it, outside the fold. A hairline edge, the page's own
+ * fill, rows on a fixed pitch. When the answer lands the plan folds into the work block (the rules above).
+ */
+.plan-box {
+	margin: 0 0 var(--turn-plan-gap);
+	padding: var(--turn-plan-pad);
+	border: 1px solid var(--turn-edge);
+	border-radius: var(--turn-plan-radius);
+	background: var(--background);
+}
+.plan-box-steps {
+	display: block;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.plan-box-steps > li {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--turn-plan-mark-gap);
+	height: var(--turn-plan-pitch);
+	min-width: 0;
+	color: var(--foreground);
+	font-size: var(--text-interface);
+	line-height: var(--leading-interface);
+}
+.plan-box-steps > li[data-status="completed"],
+.plan-box-steps > li[data-status="pending"] {
+	color: var(--muted-foreground);
+}
+.plan-box-steps > li[data-status="in_progress"] {
+	color: var(--foreground);
+}
+.plan-box-mark {
+	flex: none;
+	width: var(--turn-plan-mark);
+	height: var(--turn-plan-mark);
+}
+.plan-box-steps .plan-subject {
+	flex: 1;
+}
+.plan-box-disc {
+	fill: var(--muted-foreground);
+}
+.plan-box-disc[data-failed] {
+	fill: var(--error-foreground);
+}
+.plan-box-glyph {
+	fill: none;
+	stroke: var(--background);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.plan-box-ring {
+	fill: none;
+	stroke: var(--icon-muted);
+	stroke-width: 1.5;
+	stroke-dasharray: 2.5 2.5;
+}
+.plan-box-arc {
+	fill: none;
+	stroke: var(--border);
+	stroke-width: 2;
+}
+.plan-box-arc-head {
+	fill: none;
+	stroke: var(--foreground);
+	stroke-width: 2;
+	stroke-linecap: round;
+	transform-origin: 8px 8px;
+	animation: plan-spin 1s linear infinite;
+}
+.plan-box .plan-more {
+	display: block;
+	height: var(--turn-plan-pitch);
+	margin: 0;
+	padding: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .plan-box-arc-head {
+		animation: none;
+	}
+}

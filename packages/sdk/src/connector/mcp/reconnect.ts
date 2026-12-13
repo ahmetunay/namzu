@@ -1,0 +1,224 @@
+import { z } from 'zod'
+
+import type { MCPClient } from './client.js'
+
+/**
+ * Keeps an MCP connection alive across a transport that drops.
+ *
+ * `MCPClient.connect()` is called exactly once, by whoever built the client.
+ * `transport.onClose` sets `status = 'disconnected'`, emits the lifecycle
+ * event and rejects everything pending — and nothing in the module schedules
+ * another attempt. So one blip, one server restart, one laptop sleep, and the
+ * plugin's tools are gone for the rest of the process while the plugin itself
+ * still reports as enabled: the failure is silent at the layer a host looks at.
+ *
+ * This is a supervisor rather than a retry inside `connect()` on purpose. A
+ * caller awaiting `connect()` wants to know whether the first attempt worked;
+ * burying an unbounded retry in it would turn a fast, actionable failure at
+ * startup into a hang. Recovery after a connection that once succeeded is a
+ * different question, and it belongs to a different object.
+ */
+
+/** How the supervisor backs off. Every field has a default. */
+export interface MCPReconnectOptions {
+	/** Defaults to true. `false` makes this object inert rather than absent. */
+	readonly enabled?: boolean
+	/** First wait, in ms. Defaults to 500. */
+	readonly initialDelayMs?: number
+	/** Ceiling for the exponential wait, in ms. Defaults to 30_000. */
+	readonly maxDelayMs?: number
+	/** Attempts before giving up. Defaults to 6. */
+	readonly maxAttempts?: number
+	/**
+	 * Called after a reconnect succeeds.
+	 *
+	 * A reconnected client is not the same as one that never dropped: its
+	 * server may have restarted with a different tool list, and every
+	 * subscription the host made through `onNotification` was made against a
+	 * transport that no longer exists. The supervisor cannot know what a host
+	 * needs to redo, so it says when rather than guessing what.
+	 */
+	readonly onReconnected?: () => void | Promise<void>
+	/** Called when the attempts are exhausted. */
+	readonly onGaveUp?: (attempts: number) => void
+}
+
+const DEFAULTS = {
+	enabled: true,
+	initialDelayMs: 500,
+	maxDelayMs: 30_000,
+	maxAttempts: 6,
+} as const
+
+/**
+ * Watches one client and reconnects it when its transport drops.
+ *
+ * ## Stop it before you disconnect deliberately
+ *
+ * `MCPClient.disconnect()` emits the same `mcp_client_disconnected` event the
+ * transport does when it dies, and the event carries nothing that tells the
+ * two apart. So a supervisor that is still attached when a host tears its
+ * client down will read the teardown as a fault and reconnect the thing the
+ * host just closed.
+ *
+ * `stop()` is therefore part of the teardown sequence, not an optimisation:
+ * call it BEFORE `disconnect()`. The ordering is the contract because the
+ * event cannot be, and widening the event to carry a cause would change a
+ * published union for every consumer.
+ */
+/**
+ * Where the policy comes from, read fresh.
+ *
+ * A function rather than a value, and that is the difference between a
+ * configuration seam that is live and one that merely exists: an operator
+ * raising `maxAttempts` during an outage wants the retry that is happening
+ * NOW to take it, not the next process. `ConfigRegistry` supplies
+ * `() => scope.get()`; a caller with a fixed policy supplies a constant.
+ */
+export type MCPReconnectPolicySource = () => MCPReconnectOptions
+
+export class MCPReconnectSupervisor {
+	private readonly readPolicy: MCPReconnectPolicySource
+	private unsubscribe?: () => void
+	private stopped = false
+	private inFlight = false
+	private timer?: ReturnType<typeof setTimeout>
+	private finishWait?: () => void
+
+	constructor(
+		private readonly client: MCPClient,
+		options: MCPReconnectOptions | MCPReconnectPolicySource = {},
+	) {
+		this.readPolicy = typeof options === 'function' ? options : () => options
+	}
+
+	/**
+	 * The policy as of right now.
+	 *
+	 * Called at each decision point rather than cached in a field. Caching it
+	 * in the constructor is what made this a declaration nothing drove: the
+	 * registry could be updated and the supervisor would go on using the
+	 * numbers it read at start-up.
+	 */
+	private policy(): Required<Omit<MCPReconnectOptions, 'onReconnected' | 'onGaveUp'>> &
+		Pick<MCPReconnectOptions, 'onReconnected' | 'onGaveUp'> {
+		return { ...DEFAULTS, ...this.readPolicy() }
+	}
+
+	/** Begin watching. Idempotent. */
+	start(): void {
+		if (this.stopped || this.unsubscribe || !this.policy().enabled) return
+		this.unsubscribe = this.client.onLifecycle((event) => {
+			if (event.type !== 'mcp_client_disconnected' && event.type !== 'mcp_client_error') return
+			void this.recover()
+		})
+	}
+
+	/**
+	 * Stop watching and cancel any pending attempt.
+	 *
+	 * Safe to call more than once, and safe to call from inside a reconnect —
+	 * the loop checks `stopped` between waits, so a teardown during a backoff
+	 * does not have to wait it out.
+	 */
+	stop(): void {
+		this.stopped = true
+		this.unsubscribe?.()
+		this.unsubscribe = undefined
+		// Clearing the timer alone strands recover() inside an unresolved
+		// promise. Settle it so the stopped check can retire the loop.
+		this.finishWait?.()
+	}
+
+	private async recover(): Promise<void> {
+		// One recovery at a time. A transport can emit `error` and then
+		// `close` for the same failure, and two overlapping loops would both
+		// call `connect()` — the second landing on the "already connected"
+		// throw of the first one's success.
+		if (this.inFlight || this.stopped) return
+		this.inFlight = true
+
+		try {
+			let delay = this.policy().initialDelayMs
+			// The bound is re-read on EVERY iteration, not captured once. An
+			// operator raising `maxAttempts` mid-outage is doing it because the
+			// attempts in flight are about to run out, and a loop that had
+			// already fixed its ceiling would give up anyway.
+			for (let attempt = 1; attempt <= this.policy().maxAttempts; attempt++) {
+				if (this.stopped) return
+				await this.wait(delay)
+				if (this.stopped) return
+				// Something else may have reconnected it while this waited —
+				// a host retrying by hand, or a previous loop that had not yet
+				// been observed. `connect()` throws when already connected, so
+				// this asks rather than finding out by exception.
+				if (this.client.isConnected()) return
+
+				try {
+					await this.client.connect()
+					// A host may stop the supervisor and dispose its live policy
+					// while connect() is still settling. Do not read that policy or
+					// publish a reconnect callback after teardown. A successful
+					// late connect also needs a second close: the host may have
+					// finished its own disconnect before this connect settled.
+					if (this.stopped) {
+						this.closeLateConnection()
+						return
+					}
+					await this.policy().onReconnected?.()
+					return
+				} catch {
+					if (this.stopped) {
+						this.closeLateConnection()
+						return
+					}
+					// Deliberately swallowed: a failed attempt is the normal
+					// case here and the client has already logged and emitted
+					// its own error. Re-raising would surface a routine retry
+					// as an unhandled rejection from a timer.
+					delay = Math.min(delay * 2, this.policy().maxDelayMs)
+				}
+			}
+			if (this.stopped) return
+			this.policy().onGaveUp?.(this.policy().maxAttempts)
+		} finally {
+			this.inFlight = false
+		}
+	}
+
+	private closeLateConnection(): void {
+		// A failed handshake can leave an opened transport, too. Stop is
+		// synchronous and the host's disable path has its own bounded close;
+		// keep this late cleanup best-effort without delaying recovery exit.
+		void this.client.disconnect().catch(() => {})
+	}
+
+	private wait(ms: number): Promise<void> {
+		return new Promise((resolve) => {
+			const finish = () => {
+				if (this.timer) clearTimeout(this.timer)
+				this.timer = undefined
+				if (this.finishWait === finish) this.finishWait = undefined
+				resolve()
+			}
+			this.finishWait = finish
+			this.timer = setTimeout(finish, ms)
+		})
+	}
+}
+
+/**
+ * The policy as a schema, so a `ConfigRegistry` can validate an operator's
+ * patch against it.
+ *
+ * The callbacks are absent from it on purpose: `onReconnected` and
+ * `onGaveUp` are functions a host wires up in code, and neither survives
+ * JSON or belongs in a file an operator edits. What is here is exactly the
+ * part that is a NUMBER somebody wants to change during an outage.
+ */
+export const MCPReconnectOptionsSchema = z.object({
+	enabled: z.boolean().default(true),
+	initialDelayMs: z.number().int().positive().default(DEFAULTS.initialDelayMs),
+	maxDelayMs: z.number().int().positive().default(DEFAULTS.maxDelayMs),
+	maxAttempts: z.number().int().positive().default(DEFAULTS.maxAttempts),
+})

@@ -1,0 +1,227 @@
+.conversation-tabs {
+	/* Two columns: the tab list, which gives way, and the controls beside it, which do not. The strip
+	   never gets narrower than its controls (min-content skips the list, whose track may shrink to
+	   nothing), so none of them spill out of the strip and sit under the pane buttons beside it. */
+	display: grid;
+	grid-template-columns: minmax(0, max-content) 1fr;
+	align-items: center;
+	column-gap: 4px;
+	min-width: min-content;
+	flex: 1;
+}
+.conversation-tab-controls {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+.conversation-tab-list {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+}
+.conversation-tab-new-more {
+	width: 18px;
+	min-width: 18px;
+	margin-inline-start: -6px;
+	flex: none;
+}
+.conversation-tab-new-more > svg {
+	width: 12px;
+	height: 12px;
+}
+.conversation-tab-overflow {
+	flex: none;
+	width: auto;
+	min-width: 32px;
+	gap: 2px;
+	padding-inline: 6px;
+}
+.conversation-tab-hidden-count {
+	font-size: var(--text-caption);
+	font-weight: var(--weight-strong);
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted-foreground);
+}
+.conversation-actions-icon-slot {
+	display: grid;
+	place-items: center;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+}
+.conversation-tab {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 220px;
+	min-width: 136px;
+	height: var(--frame-tab-height);
+	/* Tabs give way down to their minimum before the strip scrolls, so none is cut mid-letter early. */
+	flex: 0 1 auto;
+	padding-right: 4px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-control);
+	transition: background-color 140ms ease, border-color 140ms ease;
+	-webkit-app-region: no-drag;
+}
+.conversation-tab[draggable="true"] {
+	cursor: grab;
+}
+.conversation-tab[draggable="true"]:active {
+	cursor: grabbing;
+}
+.conversation-tab-actions {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+}
+.conversation-tab-more {
+	opacity: 0;
+	transition: opacity 120ms var(--motion-ease);
+}
+.conversation-tab:is(:hover, :focus-within) .conversation-tab-more,
+.conversation-tab-more[data-popup-open] {
+	opacity: 1;
+}
+.conversation-tab[data-pal="true"] .conversation-tab-more {
+	opacity: 1;
+}
+.conversation-tab + .conversation-tab::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: -3px;
+	top: 7px;
+	bottom: 7px;
+	width: 1px;
+	background: color-mix(in srgb, var(--foreground) 18%, transparent);
+	pointer-events: none;
+}
+.conversation-tab[data-first-shown="true"]::before {
+	display: none;
+}
+.conversation-tab[data-active="true"] {
+	background: var(--color-muted);
+	border-color: var(--color-border);
+}
+.conversation-tab-label {
+	min-width: 0;
+	flex: 1;
+	justify-content: flex-start;
+	gap: 8px;
+}
+.conversation-tab-pin {
+	margin: 0;
+	color: var(--color-muted-foreground);
+}
+.conversation-tab-mark {
+	display: grid;
+	place-items: center;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+}
+.conversation-tab-mark > svg {
+	margin-inline: 0;
+}
+.conversation-tab-mark .namzu-wordmark {
+	font-size: 6px;
+	line-height: 1;
+}
+.conversation-tab-background-work {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	font-size: var(--text-caption);
+	font-weight: var(--weight-strong);
+	line-height: 1;
+	color: var(--sidebar-muted-foreground);
+}
+.conversation-tab-background-work svg {
+	width: 12px;
+	height: 12px;
+}
+.conversation-tab-background-work[data-background-work="attention"] {
+	color: var(--warning-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root:not([data-motion="full"]) .conversation-tab {
+		transition: none;
+	}
+	:root:not([data-motion="full"]) .conversation-tab-more {
+		transition: none;
+	}
+}
+@media (hover: none) {
+	.conversation-tab-more {
+		opacity: 1;
+	}
+}
+
+.conversation-tab-mark .pal-character {
+	width: 16px;
+	height: 18px;
+}
+/* A title takes the free width of its tab; the text inside is cut after a whole word by FittedTitle. */
+.fitted-title {
+	flex: 1 1 0%;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-align: start;
+}
+/* A tab that does not fit in the strip is hidden whole; "Show all tabs" lists it. */
+.conversation-tab[data-clipped="true"] {
+	display: none;
+}
+/* An ended terminal reads as ended at a glance: its label is dimmed. */
+.terminal-strip-tab[data-ended] .fitted-title {
+	opacity: 0.55;
+}
+/* The Pal's computer tab sits in the same strip, so it gives way no further than the others. */
+.conversation-tab.computer-workspace-tab {
+	min-width: 136px;
+}
+
+/* In a narrow window the bar's own buttons leave little room, so the tab in front gets a smaller floor, the
+   terminal button steps aside (the "+" menu still lists it) and the tab's own actions button floats over
+   its end on hover instead of taking width: the tab keeps its mark and the start of its title rather than
+   shrinking to an empty chip. The list never goes below one tab. */
+@container workspace (max-width: 719px) {
+	.conversation-tab,
+	.conversation-tab.computer-workspace-tab {
+		min-width: 72px;
+	}
+	.conversation-tab-list {
+		min-width: 72px;
+	}
+	.conversation-tab-label {
+		padding-inline: 8px;
+		gap: 6px;
+	}
+	.conversation-tab-actions {
+		position: absolute;
+		inset-inline-end: 2px;
+		top: 50%;
+		translate: 0 -50%;
+		border-radius: var(--radius-control);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.conversation-tab:is(:hover, :focus-within) .conversation-tab-actions,
+	.conversation-tab-actions:has([data-popup-open]) {
+		opacity: 1;
+		pointer-events: auto;
+		background: var(--color-muted);
+	}
+	.conversation-tab-more {
+		opacity: 1;
+	}
+	.conversation-tab-new-terminal {
+		display: none;
+	}
+}

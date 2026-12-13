@@ -1,0 +1,72 @@
+.thread-hover-card {
+	display: flex;
+	width: 248px;
+	max-width: 100%;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	font-size: var(--text-small);
+	line-height: var(--leading-small);
+	pointer-events: none;
+}
+.thread-hover-card-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.thread-hover-card-engine {
+	min-width: 0;
+	flex: 1;
+	font-weight: var(--weight-strong);
+}
+.thread-hover-card-preview {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow-wrap: anywhere;
+}
+.thread-hover-card-icon {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	margin-top: 2px;
+	color: var(--muted-foreground);
+}
+.thread-hover-card-age {
+	flex: none;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+	font-variant-numeric: tabular-nums;
+}
+.thread-hover-card-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--muted-foreground);
+}
+.thread-hover-card-row svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+.thread-hover-card-row span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+/* The glyph says where the conversation runs; its words sit beside it so it is never a bare icon. */
+.thread-hover-card-environment {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	color: var(--muted-foreground);
+	font-size: var(--text-caption);
+	line-height: var(--leading-caption);
+}
+.thread-hover-card-environment .thread-hover-card-icon {
+	margin-top: 0;
+}

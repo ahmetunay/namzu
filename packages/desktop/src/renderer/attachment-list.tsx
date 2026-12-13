@@ -1,0 +1,351 @@
+import { type RefObject, useContext, useEffect, useRef, useState } from 'react'
+import { formatSize } from '../shared/format-size.js'
+import type { AttachmentView } from '../shared/protocol.js'
+import { AttachmentSessionContext, usePicture } from './attachment-picture.js'
+import { AttachmentTypeIcon } from './file-panel/file-icons.js'
+import { fileFormatLabel, splitFileName } from './file-panel/file-kind.js'
+import { LoaderCircleIcon, XIcon } from './icons.js'
+import { ImageLightbox } from './image-lightbox.js'
+import { Button } from './ui/button.js'
+import './attachment-list.css'
+
+/**
+ * Removing a chip unmounts the focused button, which would drop focus to the
+ * body. Focus goes to the next chip, else the previous one, else the composer.
+ */
+export function neighbourAfterRemoval(
+	attachments: readonly { id: string }[],
+	id: string,
+): string | undefined {
+	const index = attachments.findIndex((attachment) => attachment.id === id)
+	if (index < 0) return undefined
+	return (attachments[index + 1] ?? attachments[index - 1])?.id
+}
+
+function AttachmentItem({
+	attachment,
+	onOpen,
+	onRemove,
+	disabled,
+	card,
+	tile,
+	delivering,
+	onOpenPicture,
+}: {
+	attachment: AttachmentView
+	onOpen?: () => void
+	onRemove?: (id: string) => void
+	disabled: boolean
+	/** A sent image shows as a thumbnail card rather than a chip. */
+	card: boolean
+	/** A picture in the composer shows as a large square thumbnail. */
+	tile: boolean
+	/** The preview is still on its way; its box is held so nothing moves when it lands. */
+	delivering: boolean
+	/** The picture was pressed: the list opens its lightbox on it. */
+	onOpenPicture?: (id: string, opener: HTMLElement) => void
+}) {
+	const row = useRef<HTMLLIElement>(null)
+	const sessionId = useContext(AttachmentSessionContext)
+	const waiting = card && delivering && attachment.kind === 'image' && !attachment.preview
+	const picture = usePicture(sessionId, attachment, !waiting)
+	// A copy that was read back stands in for the one the transcript no longer holds.
+	const shown = attachment.preview ?? (picture.status === 'ready' ? picture.url : undefined)
+	const loading = !waiting && attachment.kind === 'image' && picture.status === 'loading'
+	// The engine no longer holds this picture: the only case that says so.
+	const unavailable = attachment.kind === 'image' && !shown && picture.status === 'gone'
+	// Nothing was kept to show it from; the file is named, with no claim that it is lost.
+	const withoutPreview =
+		attachment.kind === 'image' && !shown && picture.status === 'none' && !waiting
+	const asCard = card && attachment.kind === 'image'
+	const asTile =
+		tile && attachment.kind === 'image' && Boolean(shown || waiting || loading) && !unavailable
+	return (
+		<li
+			ref={row}
+			className={
+				asCard
+					? 'attachment-item attachment-card'
+					: asTile
+						? 'attachment-item attachment-tile'
+						: 'attachment-item'
+			}
+			data-attachment-id={attachment.id}
+			data-attachment-state={
+				waiting || loading
+					? 'pending'
+					: unavailable
+						? 'unavailable'
+						: withoutPreview
+							? 'no-preview'
+							: undefined
+			}
+			tabIndex={unavailable || waiting || loading || withoutPreview ? -1 : undefined}
+			aria-label={
+				waiting || loading
+					? `${attachment.name}: Loading preview`
+					: unavailable
+						? `${attachment.name}: Preview unavailable`
+						: withoutPreview
+							? `${attachment.name}: No preview for this file`
+							: undefined
+			}
+		>
+			{waiting || loading ? (
+				<span className="attachment-card-box attachment-card-pending attachment-tile-box">
+					<LoaderCircleIcon aria-hidden="true" />
+				</span>
+			) : attachment.kind === 'image' ? (
+				shown ? (
+					<button
+						type="button"
+						className={
+							asCard
+								? 'attachment-image attachment-card-box'
+								: asTile
+									? 'attachment-image attachment-tile-box'
+									: 'attachment-image'
+						}
+						aria-label={`Preview ${attachment.name}`}
+						onClick={(event) => onOpenPicture?.(attachment.id, event.currentTarget)}
+					>
+						<img src={shown} alt={attachment.name} />
+					</button>
+				) : (
+					<span className="attachment-file-icon">
+						<AttachmentTypeIcon name={attachment.name} kind={attachment.kind} />
+					</span>
+				)
+			) : (
+				<span className="attachment-file-icon">
+					<AttachmentTypeIcon name={attachment.name} kind={attachment.kind} />
+				</span>
+			)}
+			{onOpen ? (
+				<button
+					type="button"
+					className="attachment-name text-left"
+					onClick={onOpen}
+					title={attachment.name}
+				>
+					<span>{attachment.name}</span>
+					<small>Selected lines</small>
+				</button>
+			) : (
+				<span className="attachment-name" title={attachment.name}>
+					<AttachmentFileName name={attachment.name} />
+					<small>
+						{attachmentTypeLine(attachment)} · {formatSize(attachment.size)}
+						{unavailable && ' · Preview unavailable'}
+						{withoutPreview && ' · No preview for this file'}
+					</small>
+				</span>
+			)}
+			{onRemove && (
+				<Button
+					variant="ghost-muted"
+					size="icon-xs"
+					className="attachment-remove"
+					disabled={disabled}
+					aria-label={`Remove ${attachment.name}`}
+					onClick={() => onRemove(attachment.id)}
+				>
+					<XIcon />
+				</Button>
+			)}
+		</li>
+	)
+}
+
+/** The line under a file's name: its format when it has a known one, else the family it belongs to. */
+export function attachmentTypeLine(attachment: {
+	name: string
+	kind: 'image' | 'text'
+	mediaType?: string
+}): string {
+	if (attachment.kind === 'image') return 'Image'
+	return (
+		fileFormatLabel(attachment.name) ??
+		(attachment.mediaType === 'text/plain' ? 'Text file' : 'File')
+	)
+}
+
+/** The name, cut in the middle when it is long so the extension stays readable. */
+function AttachmentFileName({ name }: { name: string }) {
+	const { stem, ending } = splitFileName(name)
+	if (!ending) return <span>{name}</span>
+	return (
+		<span className="attachment-name-split">
+			<span className="attachment-name-stem">{stem}</span>
+			<span className="attachment-name-ending">{ending}</span>
+		</span>
+	)
+}
+
+export function AttachmentList({
+	attachments,
+	onOpen,
+	onRemove,
+	disabled = false,
+	fallbackFocus,
+	layout = 'chips',
+	delivering = false,
+}: {
+	attachments: AttachmentView[]
+	onOpen?: (id: string) => void
+	onRemove?: (id: string) => void
+	disabled?: boolean
+	/** Where focus goes when the last chip is removed. */
+	fallbackFocus?: RefObject<HTMLElement | null>
+	/** `cards` is the sent-message layout: image thumbnails above the bubble. `tray` is the composer's: one row that scrolls sideways. */
+	layout?: 'chips' | 'cards' | 'tray'
+	/** The message is still being delivered, so missing previews are loading, not lost. */
+	delivering?: boolean
+}) {
+	const list = useRef<HTMLUListElement | null>(null)
+	const scroller = useRef<HTMLUListElement | null>(null)
+	const [lightbox, setLightbox] = useState<{ id: string; opener: HTMLElement } | null>(null)
+	// The row fades at the edge that still has more to show.
+	const [fade, setFade] = useState(false)
+	const [fadeStart, setFadeStart] = useState(false)
+	const pending = useRef<{
+		removed: string
+		target?: string
+		sawDisabled: boolean
+		waited: boolean
+	}>(null)
+	// Removal may disable every chip while it runs, which also drops focus; so the
+	// handoff is asserted again once the list settles.
+	useEffect(() => {
+		const current = pending.current
+		if (!current) return
+		if (disabled) {
+			current.sawDisabled = true
+			return
+		}
+		if (!current.sawDisabled && attachments.some((item) => item.id === current.removed)) {
+			// One render of grace; a removal that never lands must not steal focus later.
+			if (current.waited) pending.current = null
+			current.waited = true
+			return
+		}
+		pending.current = null
+		if (attachments.some((item) => item.id === current.removed)) return
+		const next = current.target
+			? list.current?.querySelector<HTMLElement>(
+					`[data-attachment-id="${CSS.escape(current.target)}"] .attachment-remove`,
+				)
+			: undefined
+		;(next ?? fallbackFocus?.current)?.focus()
+	})
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-measured whenever the files change
+	useEffect(() => {
+		const node = scroller.current
+		if (!node || layout !== 'tray') return
+		const measure = () => {
+			setFade(node.scrollLeft + node.clientWidth < node.scrollWidth - 1)
+			setFadeStart(node.scrollLeft > 1)
+		}
+		measure()
+		node.addEventListener('scroll', measure, { passive: true })
+		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+		observer?.observe(node)
+		return () => {
+			node.removeEventListener('scroll', measure)
+			observer?.disconnect()
+		}
+	}, [layout, attachments.length])
+	if (attachments.length === 0) return null
+	const renderItem = (attachment: AttachmentView) => (
+		<AttachmentItem
+			key={attachment.id}
+			attachment={attachment}
+			onOpen={onOpen && (() => onOpen(attachment.id))}
+			onRemove={
+				onRemove &&
+				((id) => {
+					const target = neighbourAfterRemoval(attachments, id)
+					pending.current = { removed: id, target, sawDisabled: false, waited: false }
+					// Before removal, so focus never falls to the page while the chip unmounts.
+					;(target
+						? list.current?.querySelector<HTMLElement>(
+								`[data-attachment-id="${CSS.escape(target)}"] .attachment-remove`,
+							)
+						: fallbackFocus?.current
+					)?.focus()
+					onRemove(id)
+				})
+			}
+			disabled={disabled}
+			card={layout === 'cards'}
+			tile={layout === 'tray'}
+			delivering={delivering}
+			onOpenPicture={(id, opener) => setLightbox({ id, opener })}
+		/>
+	)
+	const pictures = attachments.filter((a) => a.kind === 'image' && (a.preview || a.source))
+	const viewer = lightbox ? (
+		<ImageLightbox
+			pictures={pictures}
+			startId={lightbox.id}
+			opener={lightbox.opener}
+			onClose={() => setLightbox(null)}
+		/>
+	) : null
+	const label = onOpen ? 'Line references' : onRemove ? 'Attached files' : 'Message attachments'
+	if (layout === 'tray')
+		return (
+			<div
+				className="attachment-tray"
+				data-fade-end={fade ? '' : undefined}
+				data-fade-start={fadeStart ? '' : undefined}
+			>
+				<ul
+					ref={(node) => {
+						list.current = node
+						scroller.current = node
+					}}
+					className="attachment-list attachment-tray-row"
+					aria-label={label}
+				>
+					{attachments.map(renderItem)}
+				</ul>
+				{viewer}
+			</div>
+		)
+	if (layout !== 'cards')
+		return (
+			<>
+				<ul ref={list} className="attachment-list" aria-label={label}>
+					{attachments.map(renderItem)}
+				</ul>
+				{viewer}
+			</>
+		)
+	// Thumbnails and chips sit on their own right-aligned rows, so a 200px image never strands a chip.
+	const isThumb = (attachment: AttachmentView) =>
+		attachment.kind === 'image' &&
+		(Boolean(attachment.preview) || Boolean(attachment.source) || delivering)
+	const groups = [attachments.filter((a) => !isThumb(a)), attachments.filter(isThumb)].filter(
+		(group) => group.length > 0,
+	)
+	return (
+		<div className="attachment-groups">
+			{groups.map((group, index) => (
+				<ul
+					key={group[0]?.id}
+					ref={index === 0 ? list : undefined}
+					className={
+						group.some(isThumb)
+							? 'attachment-list attachment-cards attachment-grid'
+							: 'attachment-list attachment-cards'
+					}
+					aria-label={label}
+				>
+					{group.map(renderItem)}
+				</ul>
+			))}
+			{viewer}
+		</div>
+	)
+}

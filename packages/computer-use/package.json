@@ -1,0 +1,69 @@
+{
+  "name": "@namzu/computer-use",
+  "version": "4.13.1",
+  "description": "Subprocess-based computer-use host for @namzu/sdk. Screenshot, mouse, and keyboard control via platform-native CLIs (screencapture/osascript on darwin, xdotool/maim on Linux X11, grim/wtype/ydotool on Wayland, PowerShell on Windows).",
+  "license": "FSL-1.1-MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "homepage": "https://github.com/bahadirarda/namzu#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bahadirarda/namzu.git",
+    "directory": "packages/computer-use"
+  },
+  "bugs": {
+    "url": "https://github.com/bahadirarda/namzu/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "helper-macos",
+    "!dist/**/*.test.*",
+    "!dist/**/*.proc-test.*",
+    "!dist/**/__tests__",
+    "!dist/**/__fixtures__",
+    "!dist/**/test-setup.*",
+    "src",
+    "!src/**/*.test.*",
+    "!src/**/*.proc-test.*",
+    "!src/**/__tests__",
+    "!src/**/__fixtures__",
+    "!src/**/test-setup.*",
+    "LICENSE.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "dev": "tsc --build --watch",
+    "lint": "biome check src/",
+    "lint:fix": "biome check --write src/",
+    "format": "biome format --write src/",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm build"
+  },
+  "peerDependencies": {
+    "@namzu/sdk": ">=1.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@namzu/sdk": "workspace:^",
+    "@types/node": "^22.19.17",
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.11"
+  }
+}

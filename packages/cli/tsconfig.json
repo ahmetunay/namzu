@@ -1,0 +1,35 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"outDir": "./dist",
+		"rootDir": "./src",
+		"composite": true,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"declarationMap": true,
+		"sourceMap": true,
+		"jsx": "react-jsx",
+		"jsxImportSource": "react"
+	},
+	"references": [
+		{ "path": "../sdk" },
+		{ "path": "../sandbox" },
+		{ "path": "../computer-use" },
+		{ "path": "../browser" },
+		{ "path": "../telemetry" },
+		{ "path": "../decision" },
+		{ "path": "../analysis" },
+		{
+			"path": "../files"
+		},
+		{ "path": "../providers/anthropic" },
+		{ "path": "../providers/deepseek" },
+		{ "path": "../providers/openai" },
+		{ "path": "../providers/zen" },
+		{ "path": "../providers/google" },
+		{ "path": "../providers/openrouter" },
+		{ "path": "../providers/http" },
+		{ "path": "../providers/ollama" }
+	],
+	"include": ["src/**/*"]
+}
