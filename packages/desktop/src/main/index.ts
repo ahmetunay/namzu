@@ -89,6 +89,7 @@ import {
 	readTerminalOpenRequest,
 } from '../shared/terminal-view.js'
 import { readTranscriptSnapshot } from '../shared/transcript-snapshot.js'
+import type { UsageGroupBy } from '../shared/usage-report-protocol.js'
 import { readVoiceChunk } from '../shared/voice-input-protocol.js'
 import {
 	type WorkspaceWindowBounds,
@@ -119,6 +120,7 @@ import { createToolchain } from './bundled-toolchain.js'
 import { ClipboardTextWriter } from './clipboard-text.js'
 import { createGlowSurface } from './computer-glow-window.js'
 import { ComputerGlow } from './computer-glow.js'
+import { type ComputerRun, computerStopItems } from './computer-stop-menu.js'
 import { ConfigSettings } from './config-settings.js'
 import { buildContextMenuTemplate } from './context-menu.js'
 import { CRASH_FOLDER, CRASH_LIMITS, CrashNotices, pruneCrashDumps } from './crash-capture.js'
@@ -1594,8 +1596,16 @@ const computerGlow = new ComputerGlow({
 		return state?.set ? state.value !== false : true
 	},
 })
+/** The conversations using the computer now; the tray and the app menu offer to stop them. */
+let computerRuns: ComputerRun[] = []
+const stopComputerRun = (sessionId: string) => working.pill?.stopRun(sessionId)
 working.pill = new WorkingPill({
 	run: (state) => computerGlow.run(state),
+	runs: (runs) => {
+		computerRuns = runs
+		trayController.setStops(computerStopItems(runs, stopComputerRun))
+		refreshCommandMenu?.()
+	},
 	create: (act) => createPillSurface(act),
 	stop: (sessionId) => operator.cancel(sessionId),
 	answer: (sessionId, requestId, response) =>
@@ -3655,6 +3665,9 @@ function register(): void {
 	handle('refreshLimits', (id: string, force?: boolean) =>
 		operator.refreshLimits(id, force === true),
 	)
+	handle('usageReport', (id: string, days: number, groupBy: UsageGroupBy) =>
+		operator.usageReport(id, days, groupBy),
+	)
 	handle('commitPreview', (id: string, paths: string[]) => operator.commitPreview(id, paths))
 	handle('commit', (id: string, request: CommitRequestView) => operator.commit(id, request))
 	handle('startMcpSignIn', (projectId: string, name: unknown) =>
@@ -5620,6 +5633,15 @@ void app
 								: [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }]),
 						],
 					},
+					...(computerRuns.length > 0
+						? [
+								{
+									id: 'computer-use',
+									label: 'Computer',
+									submenu: computerStopItems(computerRuns, stopComputerRun),
+								},
+							]
+						: []),
 					{ id: 'window', role: 'windowMenu' },
 					{
 						label: 'Help',

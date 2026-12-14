@@ -78,6 +78,7 @@ import { dictationPressed } from '../shared/shortcuts.js'
 import type { SidebarSnapshot } from '../shared/sidebar-snapshot.js'
 import { PROMPT_NOT_PASSED, TERMINAL_ENGINE_LABELS } from '../shared/terminal-tabs.js'
 import type { UpdateState } from '../shared/update-protocol.js'
+import type { UsageGroupBy } from '../shared/usage-report-protocol.js'
 import {
 	BackgroundJobsContext,
 	BackgroundWorkContext,
@@ -958,7 +959,14 @@ export function App({
 	const [stillFailingId, setStillFailingId] = useState('')
 	const [tabRestoreAttempt, setTabRestoreAttempt] = useState(0)
 	const restoreNavigation = useRef(-1)
+	// The tab whose restore a deliberate navigation retired before it ran: when that navigation ends, the
+	// restore must not wake up and pull the screen back to that tab (a slow start shows this: a project
+	// opened from the sidebar while the last tab was still being restored).
+	const abandonedRestore = useRef('')
+	const restoringNow = useRef(true)
+	restoringNow.current = restoringTabs
 	const abandonTabRestore = useCallback(() => {
+		if (restoringNow.current) abandonedRestore.current = context.current.group.activeTabId || ''
 		// Deliberate navigation also retires the previous view's pending load.
 		setLoading(false)
 		setRestoringTabs(false)
@@ -2305,6 +2313,14 @@ export function App({
 		[api, projectId],
 	)
 	// What Settings, Usage lists. A Pal conversation has no indicator but the account's numbers still exist.
+	const onUsageReport = useMemo(
+		() =>
+			api.usageReport && projectId
+				? (days: number, groupBy: UsageGroupBy) =>
+						api.usageReport?.(projectId, days, groupBy) ?? Promise.resolve(null)
+				: undefined,
+		[api, projectId],
+	)
 	const usageSettings = useMemo<UsageLimitsControl>(
 		() => ({
 			view: limitsView,
@@ -2332,9 +2348,11 @@ export function App({
 				if (view) setLimitsView(view)
 			},
 			onSignIn: () => openSettingsRef.current('models', 'models'),
+			...(onUsageReport ? { onReport: onUsageReport } : {}),
 			now: Date.now,
 		}),
 		[
+			onUsageReport,
 			limitsView,
 			activeProviders.selected?.id,
 			budgets,
@@ -3450,7 +3468,16 @@ export function App({
 				}
 				// A conversation that could not be opened while its engine was away is opened again now
 				// that the engine is back, as if the person had pressed Retry setup.
-				if (event.project.status === 'ready' && missingActivation.current !== null) {
+				// Only the engine of the tab that failed to open counts: another project connecting (a folder
+				// just chosen) says nothing about it, and would wake the page of a folder that is still gone.
+				const latchedOwner = [...catalogueRows.current.conversations, ...savedViews].find(
+					(row) => row.id === missingActivation.current,
+				)?.projectId
+				if (
+					event.project.status === 'ready' &&
+					missingActivation.current !== null &&
+					(latchedOwner === undefined || latchedOwner === event.project.id)
+				) {
 					activation.current = null
 					missingActivation.current = null
 					setCatalogueReady(false)
@@ -3651,6 +3678,7 @@ export function App({
 		invalidateComputerInput,
 		showError,
 		setLimitsView,
+		savedViews,
 	])
 	useEffect(() => {
 		// Choice settlement resumes metadata admission even for the same active ID.
@@ -4873,6 +4901,14 @@ export function App({
 			paneHold.current = ''
 		}
 		const target = startAtHome ? '' : group.activeTabId || ''
+		if (abandonedRestore.current) {
+			if (abandonedRestore.current === target) {
+				setTabsRestored(true)
+				setRestoringTabs(false)
+				return
+			}
+			abandonedRestore.current = ''
+		}
 		if (!target) {
 			activation.current = null
 			if (sessionId && !group.tabs.includes(sessionId)) {
@@ -9889,6 +9925,12 @@ export function App({
 								/>
 							}
 							newActive={newScreenIsOpen}
+							projectsRow={
+								<ProjectsSidebarRow
+									active={railSection === 'projects'}
+									onClick={openProjectsPage}
+								/>
+							}
 							scheduled={
 								<>
 									<ScheduledSidebarRow
@@ -9901,10 +9943,6 @@ export function App({
 									<PluginsSidebarRow
 										active={railSection === 'customize'}
 										onClick={() => openCustomize()}
-									/>
-									<ProjectsSidebarRow
-										active={railSection === 'projects'}
-										onClick={openProjectsPage}
 									/>
 								</>
 							}

@@ -61,6 +61,7 @@ function world(over = {}) {
 		exists: (p) => w.files.has(p),
 		readDir: (p) => w.dirs?.[p] ?? [],
 		sha512: () => 'SUM',
+		sha256: () => 'SUM256',
 		openUrl: (url) => {
 			if (!w.opener) return { opened: false }
 			w.opened.push(url)
@@ -231,6 +232,48 @@ test('dry run runs the checks, lists the packages and does not publish or push',
 	assert.ok(cmds.some((c) => c.includes('check-publish-metadata.mjs')))
 	assert.ok(cmds.includes('npm whoami'))
 	assert.ok(!cmds.some((c) => c.includes(' publish ') || c.startsWith('git push')))
+})
+test('after the tags are pushed it makes one release per package on its tag, never Latest, then keeps Latest on Desktop', async () => {
+	const w = world()
+	w.files.set('/r/packages/sdk/CHANGELOG.md', '# @namzu/sdk\n\n## 2.0.0\n\n- sdk change\n')
+	w.files.set('/r/packages/cli/CHANGELOG.md', '# @namzu/cli\n\n## 3.0.0\n\n- cli change\n')
+	w.gh = (cmd, args, opts, k) => {
+		if (k.startsWith('gh release view')) return bad('release not found')
+		if (k.startsWith('gh release list')) return ok('@namzu/cli@2.9.0\ndesktop-v0.8.9\ndesktop-v0.8.38\n')
+		return ok()
+	}
+	await run(['local'], w)
+	const cmds = w.calls.map((c) => c.join(' ')).filter((c) => c.startsWith('gh release'))
+	const creates = cmds.filter((c) => c.startsWith('gh release create'))
+	assert.equal(creates.length, 2)
+	assert.match(creates[0], /^gh release create @namzu\/sdk@2\.0\.0 --verify-tag --title @namzu\/sdk@2\.0\.0 --notes-file \/r\/\.release\/notes\/github-.* --latest=false$/)
+	assert.match(creates[1], /create @namzu\/cli@3\.0\.0 .*--latest=false$/)
+	assert.ok(creates.every((c) => !c.includes('--prerelease')))
+	assert.ok(![...w.files.keys()].some((f) => f.includes('github-') && !f.endsWith('.md')))
+	const sdkNotes = [...w.files].find(([f]) => f.includes('github-_namzu_sdk_2.0.0'))[1]
+	assert.match(sdkNotes, /^- sdk change\n[\s\S]*npm i @namzu\/sdk@2\.0\.0/)
+	const cliNotes = [...w.files].find(([f]) => f.includes('github-_namzu_cli_3.0.0'))[1]
+	assert.match(cliNotes, /npm i -g @namzu\/cli@3\.0\.0/)
+	assert.equal(cmds.at(-1), 'gh release edit desktop-v0.8.38 --latest')
+	assert.ok(!cmds.some((c) => c.includes('cli-v')))
+})
+test('an existing package release is edited, not created, and a prerelease version is marked', async () => {
+	const w = world()
+	w.deps.run = ((orig) => (cmd, args, opts) => {
+		if (cmd === 'pnpm' && args[0] === 'list') return ok(JSON.stringify([{ name: '@namzu/sdk', version: '2.0.0-beta.1', private: false, path: '/r/packages/sdk' }]))
+		return orig(cmd, args, opts)
+	})(w.deps.run)
+	await run(['local'], w)
+	const cmds = w.calls.map((c) => c.join(' ')).filter((c) => c.startsWith('gh release'))
+	assert.ok(cmds.some((c) => c.startsWith('gh release edit @namzu/sdk@2.0.0-beta.1 ') && c.endsWith('--latest=false --prerelease')))
+	assert.ok(!cmds.some((c) => c.startsWith('gh release create')))
+})
+test('without a gh sign-in the releases are skipped with a line saying so, and the run still succeeds', async () => {
+	const w = world()
+	w.gh = (cmd, args, opts, k) => (k === 'gh auth status' ? bad('not logged in') : ok())
+	await run(['local'], w)
+	assert.ok(w.logs.some((l) => /gh is not signed in/.test(l)))
+	assert.ok(!w.calls.some((c) => c[0] === 'gh' && c[1] === 'release'))
 })
 test('publishes one at a time, verifies with bounded retries on a fake clock, then tags, pushes tags and writes the note', async () => {
 	const w = world({ visibleAfter: 2 })
@@ -560,9 +603,18 @@ test('desktop publish uploads installer, then latest.yml, then edits, then prune
 	assert.equal(g[0], `gh release upload desktop-latest ${IMG}`)
 	assert.match(g[1], /release upload desktop-latest \/inst\/Namzu-Setup-0\.9\.0\.exe .*blockmap/)
 	assert.match(g[2], /release upload desktop-latest --clobber \/inst\/latest\.yml/)
-	assert.match(g[3], /release edit desktop-latest --title Namzu Desktop 0\.9\.0 --notes-file/)
-	assert.match(g[4], /delete-asset desktop-latest Namzu-Setup-0\.8\.3\.exe --yes/)
-	assert.equal(g.length, 6)
+	assert.match(g[3], /release edit desktop-latest --title Desktop update feed --prerelease --latest=false/)
+	assert.match(g[4], /release edit desktop-v0\.9\.0 .*--latest$/)
+	assert.match(g[5], /release upload desktop-v0\.9\.0 --clobber/)
+	// The feed keeps only this version: both older installers and their blockmaps go, after every upload.
+	const dels = g.slice(6).sort()
+	assert.deepEqual(dels, [
+		'gh release delete-asset desktop-latest Namzu-Setup-0.8.3.exe --yes',
+		'gh release delete-asset desktop-latest Namzu-Setup-0.8.3.exe.blockmap --yes',
+		'gh release delete-asset desktop-latest Namzu-Setup-0.8.4.exe --yes',
+		'gh release delete-asset desktop-latest Namzu-Setup-0.8.4.exe.blockmap --yes',
+	])
+	assert.equal(g.length, 10)
 })
 test('desktop publish leaves an archive that is already on the feed alone, and needs one named for the release', async () => {
 	const w = desktopWorld({ feed: ['Namzu-Setup-0.8.4.exe', 'namzu-local-computer-2-abababababab.tar.zst', 'latest.yml'] })
@@ -632,4 +684,14 @@ test('a tag push that fails after publishing says every package is published and
 		assert.ok(!/refused|pushing tags failed/.test(e.message))
 		return true
 	})
+})
+test('desktop publish keeps the feed a pre-release and publishes desktop-v<version> as Latest', async () => {
+	const w = desktopWorld()
+	const feedGh = w.gh
+	w.gh = (cmd, args, o, k) => (k === 'gh release view desktop-v0.9.0' ? bad('release not found') : feedGh(cmd, args, o, k))
+	await run(['desktop', 'publish', '--installer', '/inst', '--pal-computer-image', IMG], w)
+	const g = ghCalls(w)
+	assert.ok(g.some((c) => c === 'gh release edit desktop-latest --title Desktop update feed --prerelease --latest=false'))
+	assert.ok(g.some((c) => c.startsWith('gh release create desktop-v0.9.0 --target') && c.includes('--title Namzu Desktop v0.9.0') && c.endsWith('--latest')))
+	assert.ok(g.some((c) => c.startsWith('gh release upload desktop-v0.9.0 --clobber /inst/Namzu-Setup-0.9.0.exe')))
 })

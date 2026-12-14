@@ -821,6 +821,10 @@ export type {
 // than through `query()`/the agent classes) builds its own.
 export { combineToolsets, ToolsetConflictError } from './toolsets/combine.js'
 export { defineCapability, dynamicCapability } from './capabilities/index.js'
+export {
+	LOCAL_MACHINE_COMPACTION,
+	localMachineCapability,
+} from './capabilities/local-machine.js'
 export { ToolManager } from './toolsets/manager.js'
 export type {
 	ToolManagerConfig,
@@ -1976,6 +1980,7 @@ export {
 	CODING_AGENT_DOCTRINE_CONTRIBUTION_ID,
 	CODING_AGENT_HYPERMODE_DOCTRINE,
 	CODING_AGENT_ORCHESTRATE_DOCTRINE,
+	CODING_AGENT_TALKING_DOCTRINE,
 	CODING_AGENT_WORKING_DOCTRINE,
 	PLAN_MODE_DOCTRINE,
 	PromptContributionCollisionError,

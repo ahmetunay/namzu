@@ -182,7 +182,7 @@ jobs:
       - name: The two paths onto main run the same gates
         if: steps.revalidation.outputs.skip != 'true'
         run: |
-          node --test scripts/__tests__/check-workflow-gate-parity.test.mjs scripts/__tests__/find-validated-tree.test.mjs scripts/__tests__/pending-changesets.test.mjs scripts/__tests__/prune-stale-tsc-outputs.test.mjs scripts/__tests__/release.test.mjs
+          node --test scripts/__tests__/check-workflow-gate-parity.test.mjs scripts/__tests__/find-validated-tree.test.mjs scripts/__tests__/pending-changesets.test.mjs scripts/__tests__/prune-stale-tsc-outputs.test.mjs scripts/__tests__/release.test.mjs scripts/__tests__/prune-desktop-feed.test.mjs
           node .github/scripts/check-workflow-gate-parity.mjs
 
       - name: Project references match workspace dependencies
@@ -309,7 +309,9 @@ jobs:
           version: pnpm changeset version
           commit: "chore(release): version packages"
           title: "chore(release): version packages"
-          createGithubReleases: true
+          # The action's own releases are off: the step below makes them, never Latest. The git tags
+          # `changeset publish` creates are what those releases sit on.
+          createGithubReleases: false
           # Scoped PAT (Contents + Pull requests: write, this repo only) so the
           # action can OPEN the "Version Packages" PR. The org default GITHUB_TOKEN
           # is read-only AND org policy forbids Actions from creating PRs, so the
@@ -325,19 +327,31 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
 
-      # The action inlines a package's whole changelog entry as the release
-      # body, and GitHub rejects a body over 125,000 characters. A release
-      # that batches many changesets crosses that on its largest package and
-      # the step fails — after the publish, so the packages are live and only
-      # the notes are missing. `@namzu/sdk@3.0.0` lost its release that way
-      # while its ten siblings got theirs.
-      #
-      # `always()` because the interesting case is precisely the one where
-      # the step above failed. Additive by construction: a tag that already
-      # has a release is skipped, so this can only fill gaps, never replace
-      # what the action wrote.
-      - name: Backfill release notes the size limit rejected
-        if: always()
-        run: node .github/scripts/backfill-github-releases.mjs
+      # One GitHub release per package this run published, on the tag `<name>@<version>` that
+      # `changeset publish` pushed (kernel-release reads the `@namzu/cli@<version>` one). Each release is
+      # titled with its tag, carries that version's CHANGELOG section and an install line, and is never
+      # Latest: Latest stays on the Desktop release. A re-run edits them. Last, Latest is asserted again on
+      # the newest Desktop release, so a package release can never keep it.
+      - name: Release each published package
+        if: steps.changesets.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ secrets.CHANGESETS_TOKEN || secrets.GITHUB_TOKEN }}
+          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+        run: |
+          node .github/scripts/package-release-notes.mjs --list "$PUBLISHED" > "$RUNNER_TEMP/published.tsv"
+          while IFS="$(printf '\t')" read -r name version dir kind; do
+            [ -n "$name" ] || continue
+            tag="$name@$version"
+            node .github/scripts/package-release-notes.mjs "$dir" "$version" > "$RUNNER_TEMP/notes.md"
+            pre=""
+            if [ "$kind" = prerelease ]; then pre="--prerelease"; fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --latest=false $pre
+            else
+              gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --latest=false $pre
+            fi
+          done < "$RUNNER_TEMP/published.tsv"
+          desktop="$(gh release list --limit 200 --json tagName --jq '.[].tagName' | node .github/scripts/package-release-notes.mjs --newest-desktop)"
+          if [ -n "$desktop" ]; then
+            gh release edit "$desktop" --latest
+          fi
