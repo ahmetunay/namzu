@@ -73,6 +73,8 @@ import type {
 	DecisionOfferAnswer,
 	DecisionOfferView,
 	DecisionProgressView,
+	DecisionSetupCheck,
+	DecisionSetupStart,
 } from './decision-model-protocol.js'
 import type { PrintPage, ProjectDocument } from './document-preview-protocol.js'
 import type { DocumentRuntimeRequest, DocumentRuntimeStatus } from './document-runtime-protocol.js'
@@ -1864,6 +1866,20 @@ export interface DesktopApi {
 	decisionOffer?(sessionId?: string): Promise<DecisionOfferView | null>
 	/** Remembers the answer to that offer. */
 	answerDecisionOffer?(answer: DecisionOfferAnswer): Promise<void>
+	/** "Set it up for me": the title, the prepared message and the mode of the conversation to open; null where the engine cannot say. */
+	decisionSetup?(recipe: string): Promise<DecisionSetupStart | null>
+	/** One look at the engine for that job: still waiting, or connected and tested with its one result line. `giveUp` is the reason the conversation ended without it. */
+	checkDecisionSetup?(request: {
+		recipe: string
+		model: string
+		giveUp?: string
+		/** The person chose "Use it" on a model found after they connected something else. */
+		use?: boolean
+		/** Names the job, so a cancel can tell the engine to save nothing for it. */
+		job?: string
+		/** The person cancelled the job: the engine drops that job's look and leaves what was saved as it was. */
+		cancel?: boolean
+	}): Promise<DecisionSetupCheck | null>
 	/** Stops a download of that model, when one is running. */
 	cancelDecisionModelGet?(id: string): Promise<boolean>
 	/** Downloads a listed model through Ollama; the engine refuses unless the person confirmed the size. */

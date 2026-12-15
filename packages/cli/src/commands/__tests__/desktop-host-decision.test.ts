@@ -1,13 +1,16 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SETUP_IDLE_GRACE_MS, SETUP_MAX_WATCH_MS } from '@namzu/decision'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userConfigPath } from '../../config/user-config.js'
 import {
 	claimSetupPrompt,
 	resetSetupPromptClaims,
 } from '../../integrations/computer-use/setup-prompt.js'
+import { readConnection } from '../../integrations/decision/connection.js'
 import type { FoundServer } from '../../integrations/decision/local-setup.js'
+import { setupPlaceOf } from '../../integrations/decision/setup-chat.js'
 import { createDecisionMethods, decisionTestText } from '../desktop-host-decision.js'
 
 let home: string
@@ -107,6 +110,20 @@ it('saves an API key to the private store and never returns it', async () => {
 		'fake-secret-value',
 	)
 	expect(existsSync(join(home, 'decision-connection.json'))).toBe(true)
+})
+
+it('reads an http connection at a local address as this computer, the way the terminal setup does', async () => {
+	const host = methods()
+	await host['namzu/decision/set']({
+		place: 'api',
+		kind: 'http',
+		url: 'http://127.0.0.1:8080/v1',
+		model: 'm',
+	})
+	const view = (await host['namzu/decision/read']({})) as { place: string }
+	const saved = readConnection({ env: { NAMZU_HOME: home } })
+	expect(view.place).toBe(setupPlaceOf(saved))
+	expect(view.place).toBe('local')
 })
 
 it('refuses a switch for a point it does not know and an unknown field', async () => {
@@ -548,5 +565,379 @@ describe('free disk is read afresh', () => {
 		const second = (await host['namzu/decision/read']({})) as { local: { machine: string } }
 		expect(second.local.machine).toContain('3 GB free disk')
 		expect(threadReads).toBe(1)
+	})
+})
+
+describe('"Set it up for me"', () => {
+	const NO_SERVER_MACHINE = {
+		gpu: { kind: 'nvidia' as const, vramGb: 24, name: 'RTX 3090' },
+		ramGb: 64,
+		freeDiskGb: 400,
+		cpuThreads: 24,
+	}
+	const KEV_INSTALLED: FoundServer = {
+		runtime: 'ollama',
+		label: 'Ollama',
+		url: 'http://127.0.0.1:11434',
+		models: [{ name: 'kev:4b-q4_K_M' }],
+	}
+	function bare(over: Parameters<typeof createDecisionMethods>[0] = {}) {
+		return methods({
+			discover: async () => [],
+			machine: async () => NO_SERVER_MACHINE,
+			platform: 'linux',
+			wsl: false,
+			...over,
+		})
+	}
+	type Start = {
+		recipe: string
+		title: string
+		message: string
+		permissionMode: string
+		model: { id: string; label: string }
+	}
+
+	it('the read names the recipe only when no server is found and nothing is connected', async () => {
+		const read = async (host: ReturnType<typeof bare>) =>
+			(await host['namzu/decision/read']({})) as { setupRecipe?: string }
+		expect((await read(bare())).setupRecipe).toBe('decision-local')
+		// A server is already found: the existing Download path runs, not this.
+		expect((await read(bare({ discover: async () => [OLLAMA] }))).setupRecipe).toBeUndefined()
+		// Too little memory: nothing local, so no button.
+		expect(
+			(await read(bare({ machine: async () => ({ gpu: { kind: 'none' as const }, ramGb: 4 }) })))
+				.setupRecipe,
+		).toBeUndefined()
+		// A model is connected.
+		const host = bare()
+		await host['namzu/decision/set']({ place: 'local', url: 'http://127.0.0.1:11434', model: 'm' })
+		expect((await read(host)).setupRecipe).toBeUndefined()
+	})
+
+	it('the read hides it once the person said Off, and after the kill switch', async () => {
+		const host = bare()
+		await host['namzu/decision/set']({ place: 'off' })
+		expect(
+			((await host['namzu/decision/read']({})) as { setupRecipe?: string }).setupRecipe,
+		).toBeUndefined()
+		const killed = methods({
+			env: { ...process.env, NAMZU_HOME: home, NAMZU_NO_DECISION: '1' },
+			discover: async () => [],
+			machine: async () => NO_SERVER_MACHINE,
+		})
+		expect(
+			((await killed['namzu/decision/read']({})) as { setupRecipe?: string }).setupRecipe,
+		).toBeUndefined()
+	})
+
+	it('Dont ask again on the computer-use card does not hide the Settings button', async () => {
+		const host = bare()
+		await host['namzu/decision/offer_answer']({ answer: 'never' })
+		expect(((await host['namzu/decision/read']({})) as { setupRecipe?: string }).setupRecipe).toBe(
+			'decision-local',
+		)
+	})
+
+	it('opens the conversation: title, this machine in the message, and ask-first mode with no allowlist', async () => {
+		const start = (await bare()['namzu/decision/setup']({ recipe: 'decision-local' })) as Start
+		expect(start.title).toBe('Set up the local decision model')
+		expect(start.permissionMode).toBe('prompt')
+		expect(start.model).toEqual({ id: 'kev-4b', label: 'Kev 4B' })
+		expect(start.message).toContain('This computer: Linux.')
+		expect(start.message).toContain('RTX 3090')
+		expect(start.message).toContain('kev:4b-q4_K_M')
+		expect(Object.keys(start).sort()).toEqual(
+			[
+				'idleGraceMs',
+				'maxWatchMs',
+				'message',
+				'model',
+				'permissionMode',
+				'recipe',
+				'title',
+				'workingLine',
+			].sort(),
+		)
+	})
+
+	it('writes the message for the system it runs on', async () => {
+		const win = (await bare({ platform: 'win32' })['namzu/decision/setup']({
+			recipe: 'decision-local',
+		})) as Start
+		expect(win.message).toContain('winget install --id Ollama.Ollama -e')
+		const mac = (await bare({ platform: 'darwin' })['namzu/decision/setup']({
+			recipe: 'decision-local',
+		})) as Start
+		expect(mac.message).toContain('brew install ollama')
+		const wsl = (await bare({ wsl: true })['namzu/decision/setup']({
+			recipe: 'decision-local',
+		})) as Start
+		expect(wsl.message).toContain('Linux (inside WSL)')
+	})
+
+	it('refuses when the button would not show, an unknown recipe and unknown fields', async () => {
+		await expect(
+			bare({ discover: async () => [OLLAMA] })['namzu/decision/setup']({
+				recipe: 'decision-local',
+			}),
+		).rejects.toThrow('nothing to set up')
+		await expect(bare()['namzu/decision/setup']({ recipe: 'nope' })).rejects.toThrow(
+			'does not know',
+		)
+		await expect(
+			bare()['namzu/decision/setup']({ recipe: 'decision-local', mode: 'bypass' }),
+		).rejects.toThrow('unknown field')
+	})
+
+	it('hands the app the watch limits from @namzu/decision, so no host keeps its own copy', async () => {
+		const start = (await bare()['namzu/decision/setup']({ recipe: 'decision-local' })) as {
+			idleGraceMs: number
+			maxWatchMs: number
+		}
+		expect(start.idleGraceMs).toBe(SETUP_IDLE_GRACE_MS)
+		expect(start.maxWatchMs).toBe(SETUP_MAX_WATCH_MS)
+	})
+
+	it('changes nothing in Namzu by itself: opening it connects nothing', async () => {
+		const host = bare()
+		await host['namzu/decision/setup']({ recipe: 'decision-local' })
+		expect(existsSync(join(home, 'decision-connection.json'))).toBe(false)
+		expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('off')
+	})
+
+	describe('noticing it is done, from the engine read only', () => {
+		it('waits while the model is on no server, then connects, tests, and says Ready', async () => {
+			let servers: FoundServer[] = []
+			const test = vi.fn(async () => ({ ok: true as const, ms: 50 }))
+			const warm = vi.fn(async () => true)
+			const host = bare({ discover: async () => servers, test, warm })
+			const check = (extra: Record<string, unknown> = {}) =>
+				host['namzu/decision/setup_check']({ recipe: 'decision-local', model: 'kev-4b', ...extra })
+			expect(await check()).toEqual({ state: 'waiting' })
+			expect(test).not.toHaveBeenCalled()
+			// The engine's read changes: the model appears on a local server.
+			servers = [KEV_INSTALLED]
+			expect(await check()).toEqual({
+				state: 'ready',
+				ok: true,
+				text: 'Ready: Kev 4B on this computer, answers in about 50 ms.',
+			})
+			expect(warm).toHaveBeenCalledTimes(1)
+			expect(test).toHaveBeenCalledTimes(1)
+			const read = (await host['namzu/decision/read']({})) as {
+				place: string
+				connection: { label: string }
+			}
+			expect(read.place).toBe('local')
+			expect(read.connection.label).toContain('kev:4b-q4_K_M')
+			// Connected now: a later look does not run the job again.
+			expect(await check()).toMatchObject({ state: 'connected' })
+			expect(test).toHaveBeenCalledTimes(1)
+		})
+
+		it('an API connected after the press is not replaced: it says Found, and only Use it connects', async () => {
+			let servers: FoundServer[] = []
+			const test = vi.fn(async () => ({ ok: true as const, ms: 50 }))
+			const warm = vi.fn(async () => true)
+			const host = bare({ discover: async () => servers, test, warm })
+			const check = (extra: Record<string, unknown> = {}) =>
+				host['namzu/decision/setup_check']({ recipe: 'decision-local', model: 'kev-4b', ...extra })
+			await host['namzu/decision/set']({
+				place: 'api',
+				kind: 'openrouter',
+				model: 'vendor/model',
+				key: 'fake-secret-value',
+			})
+			// Nothing local yet: it keeps waiting and leaves the API alone.
+			expect(await check()).toEqual({ state: 'waiting' })
+			servers = [KEV_INSTALLED]
+			expect(await check()).toEqual({
+				state: 'found',
+				ok: true,
+				text: 'Found Kev 4B on this computer. Use it?',
+			})
+			expect(warm).not.toHaveBeenCalled()
+			expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('api')
+			// The person's click.
+			expect(await check({ use: true })).toMatchObject({ state: 'ready' })
+			expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('local')
+			await expect(check({ use: 'yes' })).rejects.toThrow('Invalid use')
+		})
+
+		it('a saved connection whose test did not answer is not called unchanged', async () => {
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				test: async () => ({ ok: false as const, reason: 'timed out' }),
+				warm: async () => true,
+			})
+			const answer = (await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+			})) as { state: string; text: string }
+			expect(answer.state).toBe('failed')
+			expect(answer.text).toContain('Connected Kev 4B, but the test did not answer')
+			expect(answer.text).toContain('Try the test again in Settings.')
+			expect(answer.text).not.toContain('Nothing was changed')
+			expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('local')
+		})
+
+		it('says the uncalibrated line when the server gives no probabilities', async () => {
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				test: async () => ({ ok: true as const, ms: 40, uncalibrated: true }),
+				warm: async () => true,
+			})
+			const answer = (await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+			})) as { state: string; text: string }
+			expect(answer.state).toBe('uncalibrated')
+			expect(answer.text).toContain(
+				'It answers, but gives no probabilities, so only the click choice will use it.',
+			)
+		})
+
+		it('a model that is there but does not load says why and does not claim Ready', async () => {
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				warm: async () => false,
+			})
+			const answer = (await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+			})) as { state: string; ok: boolean; text: string }
+			expect(answer).toMatchObject({ state: 'failed', ok: false })
+			expect(answer.text).toContain('did not answer')
+			expect(answer.text).not.toContain('Ready')
+		})
+
+		it('gives a reason line, and Nothing was changed in Namzu, when the conversation ended without it', async () => {
+			const host = bare()
+			const answer = (await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				giveUp: 'winget is not installed',
+			})) as { state: string; ok: boolean; text: string }
+			expect(answer).toEqual({
+				state: 'failed',
+				ok: false,
+				text: 'Setup did not finish: winget is not installed. Nothing was changed in Namzu.',
+			})
+			// Failure wrote nothing: not a connection, and not a "never ask again".
+			expect(existsSync(join(home, 'decision-connection.json'))).toBe(false)
+			expect(
+				((await host['namzu/decision/read']({})) as { setupRecipe?: string }).setupRecipe,
+			).toBe('decision-local')
+			expect(existsSync(join(home, 'decision-offer.json'))).toBe(false)
+			expect(existsSync(join(home, 'computer-use-decision-offer.json'))).toBe(false)
+		})
+
+		it('a model that appeared by hand wins over a giving-up reason', async () => {
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				test: async () => ({ ok: true as const, ms: 60 }),
+				warm: async () => true,
+			})
+			const answer = (await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				giveUp: 'timed out',
+			})) as { state: string }
+			expect(answer.state).toBe('ready')
+		})
+
+		it('a cancel that arrives while a look is running makes that look save nothing', async () => {
+			let release: (() => void) | undefined
+			const gate = new Promise<void>((resolve) => {
+				release = resolve
+			})
+			let reads = 0
+			const host = bare({
+				discover: async () => {
+					reads += 1
+					// The first look (the check's own read) is held until the cancel has arrived.
+					if (reads === 1) await gate
+					return [KEV_INSTALLED]
+				},
+				test: async () => ({ ok: true as const, ms: 50 }),
+				warm: async () => true,
+			})
+			const running = host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				job: 'job-1',
+			})
+			await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				job: 'job-1',
+				cancel: true,
+			})
+			release?.()
+			expect(await running).toEqual({ state: 'waiting' })
+			expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('off')
+			expect(existsSync(join(home, 'decision-connection.json'))).toBe(false)
+		})
+
+		it('a cancel that arrives while the model is being tested puts the saved state back', async () => {
+			let release: (() => void) | undefined
+			const gate = new Promise<void>((resolve) => {
+				release = resolve
+			})
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				test: async () => ({ ok: true as const, ms: 50 }),
+				warm: async () => {
+					await gate
+					return true
+				},
+			})
+			const running = host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				job: 'job-2',
+			})
+			// The connection is saved before the model loads; the cancel comes during the load.
+			await vi.waitFor(async () => {
+				expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('local')
+			})
+			await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				job: 'job-2',
+				cancel: true,
+			})
+			release?.()
+			expect(await running).toEqual({ state: 'waiting', ok: false, text: '' })
+			expect(((await host['namzu/decision/read']({})) as { place: string }).place).toBe('off')
+		})
+
+		it('a cancel for one job leaves another job alone', async () => {
+			const host = bare({
+				discover: async () => [KEV_INSTALLED],
+				test: async () => ({ ok: true as const, ms: 50 }),
+				warm: async () => true,
+			})
+			await host['namzu/decision/setup_check']({
+				recipe: 'decision-local',
+				model: 'kev-4b',
+				job: 'old',
+				cancel: true,
+			})
+			expect(
+				await host['namzu/decision/setup_check']({
+					recipe: 'decision-local',
+					model: 'kev-4b',
+					job: 'new',
+				}),
+			).toMatchObject({ state: 'ready' })
+		})
+
+		it('refuses a model that is not on the list', async () => {
+			await expect(
+				bare()['namzu/decision/setup_check']({ recipe: 'decision-local', model: 'nope' }),
+			).rejects.toThrow('Invalid model')
+		})
 	})
 })

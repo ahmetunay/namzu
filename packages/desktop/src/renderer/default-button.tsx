@@ -1,8 +1,10 @@
+import { UndoIcon } from './icons.js'
 import { Button } from './ui/button.js'
 
 /**
- * The "Use default" button every settings row shares. When there is nothing to put back it keeps
- * its place but is hidden and cannot be reached, so the row never changes size when a value moves.
+ * The small "back to default" icon every settings row shares. It exists only while a value differs
+ * from its default: with nothing to put back it is hidden, so it never stands for a change
+ * that is not there. Its place stays reserved.
  */
 export function DefaultButton({
 	label,
@@ -17,14 +19,19 @@ export function DefaultButton({
 	lockedByLayer?: boolean
 	onClick: () => void
 }) {
+	// With nothing to put back the icon is invisible but keeps its 20 px, so the control beside it
+	// never moves when a value is saved or reset.
+	if (idle) return <span className="settings-default-slot" aria-hidden="true" />
+	const tip = lockedByLayer
+		? 'Remove my saved value'
+		: defaultText
+			? `Back to default · ${defaultText}`
+			: 'Back to default'
 	return (
 		<Button
 			variant="ghost-muted"
-			size="xs"
-			data-idle={idle || undefined}
-			disabled={idle}
-			tabIndex={idle ? -1 : undefined}
-			aria-hidden={idle || undefined}
+			size="icon-micro"
+			className="settings-reset"
 			// The button must not take the focus from a field first: leaving a field saves what is
 			// typed in it, which is the opposite of asking for the default.
 			onMouseDown={(event) => event.preventDefault()}
@@ -32,9 +39,9 @@ export function DefaultButton({
 			aria-label={
 				lockedByLayer ? `Remove your saved value for ${label}` : `Use the default for ${label}`
 			}
-			title={!lockedByLayer && defaultText ? `Default · ${defaultText}` : undefined}
+			title={tip}
 		>
-			{lockedByLayer ? 'Remove my saved value' : 'Use default'}
+			<UndoIcon aria-hidden="true" />
 		</Button>
 	)
 }

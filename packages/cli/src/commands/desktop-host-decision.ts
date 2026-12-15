@@ -3,6 +3,7 @@ import {
 	CURATED_DECISION_MODELS,
 	curatedForInstalledName,
 	findCuratedDecisionModel,
+	findSetupRecipe,
 	isLocalAddress,
 	modelGetCommand,
 	normalizeDecisionAddress,
@@ -50,6 +51,15 @@ import {
 import { OPENROUTER_DECISION_URL } from '../integrations/decision/openrouter.js'
 import { defaultPointMode } from '../integrations/decision/points.js'
 import {
+	type SetupReadView,
+	buildSetupStart,
+	checkSetup,
+	declinedLocalModel,
+	setupPlaceOf,
+	setupRecipeFor,
+	setupRefusal,
+} from '../integrations/decision/setup-chat.js'
+import {
 	type ConnectionTestResult,
 	type SetupDraft,
 	draftToConnection,
@@ -76,6 +86,10 @@ export const DECISION_GET_CANCEL_METHOD = 'namzu/decision/get_cancel'
 export const DECISION_OFFER_METHOD = 'namzu/decision/offer'
 /** The person's answer to that offer (`later` or `never`), kept in its own file. */
 export const DECISION_OFFER_ANSWER_METHOD = 'namzu/decision/offer_answer'
+/** Opens "Set it up for me": the title, the prepared message and the mode of the conversation to start. */
+export const DECISION_SETUP_METHOD = 'namzu/decision/setup'
+/** One look at the engine for that job: waiting, or connected and tested with one result line. */
+export const DECISION_SETUP_CHECK_METHOD = 'namzu/decision/setup_check'
 /** Sent while a model downloads: `{ id, percent, completedBytes, totalBytes }`. */
 export const DECISION_PROGRESS_NOTIFICATION = 'namzu/decision/progress'
 
@@ -177,7 +191,10 @@ export interface LocalView {
 	}[]
 }
 
-function localView(servers: readonly FoundServer[], facts: MachineFacts | undefined): LocalView {
+export function localView(
+	servers: readonly FoundServer[],
+	facts: MachineFacts | undefined,
+): LocalView {
 	const advice = recommendLocalModels(machineProfile(servers, facts))
 	const gpuGb = facts?.gpu.kind === 'nvidia' ? facts.gpu.vramGb : undefined
 	const ollama = servers.find((server) => server.runtime === 'ollama')
@@ -256,6 +273,9 @@ export interface DecisionHostDeps {
 	/** `computerUse.offerLocalDecision` as the settings say it now; absent reads the files. */
 	readonly offerSetting?: () => boolean
 	readonly now?: () => number
+	/** The system the prepared message is written for; absent reads this process. */
+	readonly platform?: NodeJS.Platform
+	readonly wsl?: boolean
 }
 
 /** The sentence for a finished test, in the words a person reads. */
@@ -312,6 +332,8 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 				return true
 			}
 		})
+	/** Setup jobs the person cancelled (by the app's job id): a look for one saves nothing. */
+	const cancelledJobs = new Set<string>()
 	/** Downloads running now, by model id: a second request for the same model is refused. */
 	const downloads = new Map<string, AbortController>()
 	const stopDownloads = () => {
@@ -335,18 +357,36 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 					hasKey: readDecisionKey({ env }) !== null,
 				}
 			: undefined
-		const place = !block
-			? 'off'
-			: block.provider === 'local' && isLocalAddress(block.url)
-				? 'local'
-				: 'api'
+		// One reading of the place for both hosts: the terminal's setup reads it the same way.
+		const place = setupPlaceOf(block)
+		const switchedOff = env.NAMZU_NO_DECISION === '1'
+		const local = localView(servers, facts)
+		// The button "Set it up for me" shows only when the recipe says so: nothing connected, no
+		// server found, the computer big enough, and the person has not said Off.
+		const setup = setupRecipeFor(
+			{ place, switchedOff, local },
+			{ declined: declinedLocalModel({ env }) },
+		)
 		return {
 			place,
 			...(connection ? { connection } : {}),
 			points: pointsOf(block),
-			switchedOff: env.NAMZU_NO_DECISION === '1',
-			local: localView(servers, facts),
+			switchedOff,
+			local,
+			...(setup ? { setupRecipe: setup.id } : {}),
 		}
+	}
+
+	/** What the setup methods need: the recipe named in the request, and the engine's own read. */
+	function setupRecipeOf(params: Record<string, unknown>) {
+		const recipe = findSetupRecipe(field(params, 'recipe') as string)
+		if (!recipe) throw new Error('Namzu does not know that setup.')
+		return recipe
+	}
+	const setupSystem = {
+		env,
+		...(deps.platform ? { platform: deps.platform } : {}),
+		...(deps.wsl !== undefined ? { wsl: deps.wsl } : {}),
 	}
 
 	function keepPoints(previous: DecisionPointsConfig | undefined): DecisionPointsConfig {
@@ -384,6 +424,85 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 			})
 			// One setup prompt per session: the fast-model suggestion, if shown, took it.
 			return { due: due && claimSetupPrompt(params.sessionId, 'decision-offer') }
+		},
+		[DECISION_SETUP_METHOD]: async (params: Record<string, unknown>) => {
+			exact(params, ['recipe'])
+			const recipe = setupRecipeOf(params)
+			const view = (await read(true)) as SetupReadView
+			const refusal = setupRefusal(view, { declined: declinedLocalModel({ env }) })
+			if (refusal) throw new Error(`There is nothing to set up on this computer. ${refusal}`)
+			const start = buildSetupStart(recipe, view, setupSystem)
+			if (!start) throw new Error('Namzu found no model that suits this computer.')
+			return start
+		},
+		[DECISION_SETUP_CHECK_METHOD]: async (params: Record<string, unknown>) => {
+			exact(params, ['recipe', 'model', 'giveUp', 'use', 'job', 'cancel'])
+			if (params.use !== undefined && typeof params.use !== 'boolean')
+				throw new Error('Invalid use.')
+			if (params.cancel !== undefined && typeof params.cancel !== 'boolean')
+				throw new Error('Invalid cancel.')
+			if (params.job !== undefined && (typeof params.job !== 'string' || params.job.length > 80))
+				throw new Error('Invalid job.')
+			const job = typeof params.job === 'string' && params.job ? params.job : undefined
+			const recipe = setupRecipeOf(params)
+			const modelId = field(params, 'model') as string
+			if (!findCuratedDecisionModel(modelId)) throw new Error('Invalid model.')
+			if (params.cancel === true) {
+				// The person cancelled: a look still running for this job must save nothing.
+				if (job) {
+					cancelledJobs.add(job)
+					// Bounded: only recent cancellations matter, a job id is never reused.
+					if (cancelledJobs.size > 50)
+						cancelledJobs.delete(cancelledJobs.values().next().value as string)
+				}
+				return { state: 'waiting', ok: false, text: '' }
+			}
+			const giveUp = params.giveUp === undefined ? undefined : String(params.giveUp).slice(0, 400)
+			const before = readBlock(env)
+			let saved = false
+			const result = await checkSetup(
+				recipe,
+				modelId,
+				{
+					read: async () => (await read()) as SetupReadView,
+					cancelled: () => job !== undefined && cancelledJobs.has(job),
+					connect: (url, name) => {
+						const target = normalizeDecisionAddress(url)
+						if (!target || !isLocalAddress(target))
+							throw new Error('Choose a server on this computer.')
+						saved = true
+						connect({ kind: 'local', url: target, model: name })
+					},
+					test: async () => {
+						const block = readBlock(env)
+						if (!block) return { ok: false, uncalibrated: false, text: 'Not connected.' }
+						const { points: _points, ...connection } = block
+						// A model loads on its first question: that step has its own long wait.
+						const loaded = await warm(connection as SavedConnection, env)
+						if (!loaded)
+							return {
+								ok: false,
+								uncalibrated: false,
+								text: 'Not connected: the model did not load. Check that its server is running.',
+							}
+						const result = await test(connection as SavedConnection, env)
+						return {
+							ok: result.ok,
+							uncalibrated: result.ok && result.uncalibrated === true,
+							text: decisionTestText(result),
+						}
+					},
+				},
+				giveUp,
+				{ use: params.use === true },
+			)
+			// Cancelled while the connect or the test was running: put the saved state back as it was.
+			if (saved && job !== undefined && cancelledJobs.has(job)) {
+				if (before) setUserConfigValue(['decision'], before, { env })
+				else deleteUserConfigValue(['decision'], { env })
+				return { state: 'waiting', ok: false, text: '' }
+			}
+			return result
 		},
 		[DECISION_OFFER_ANSWER_METHOD]: async (params: Record<string, unknown>) => {
 			exact(params, ['answer'])

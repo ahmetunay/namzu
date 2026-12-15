@@ -103,6 +103,7 @@ import type { PluginFilter } from './plugins-view-model.js'
 import { backgroundSwitch } from './schedule-model.js'
 import { setScheduleService, useSchedule } from './schedule-store.js'
 import { SettingsConfirmDialog } from './settings-confirm-dialog.js'
+import { domLanding, landOnSetting } from './settings-landing.js'
 import {
 	DATA_FOLDER_NOTES,
 	DESKTOP_ASKS_QUESTIONS,
@@ -122,7 +123,7 @@ import {
 	updateStatusView,
 	visibleNavGroups,
 } from './settings-model.js'
-import { Row, SegmentedControl, SelectControl, Switch } from './settings-row.js'
+import { Row, SegmentedControl, SelectControl, SettingsCard, Switch } from './settings-row.js'
 import { CommandShortcutsSection } from './settings-shortcut.js'
 import { ShortcutBox } from './settings-shortcut.js'
 import { StoragePanel, TrustedFoldersPanel } from './settings-storage.js'
@@ -402,64 +403,7 @@ function SettingsContent(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new target or section is the trigger.
 	useEffect(() => {
 		if (!focusId || searching) return
-		const land = (): boolean => {
-			const row = document.getElementById(`setting-${focusId}`)
-			if (!row) return false
-			// Only the content column scrolls. scrollIntoView would also move the dialog's own frame
-			// when the row sits near the end and the column cannot centre it, cutting off the title.
-			const column = page.current
-			if (column) {
-				const box = column.getBoundingClientRect()
-				const at = row.getBoundingClientRect()
-				column.scrollTop += at.top - box.top - Math.max(0, (box.height - at.height) / 2)
-			}
-			const control = row.querySelector<HTMLElement>(
-				'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), summary, [tabindex]',
-			)
-			if (control) control.focus({ preventScroll: true })
-			else {
-				// A row with nothing to press (a list) takes the focus itself.
-				row.tabIndex = -1
-				row.focus({ preventScroll: true })
-			}
-			return true
-		}
-		// A row can lose the focus to the dialog a moment after it took it (About does, as the dialog
-		// settles): look again shortly, and take it back only when it fell to the dialog itself, never
-		// from a control the person chose.
-		const lostToDialog = (): boolean => {
-			const at = document.activeElement
-			return !at || at === document.body || at.classList.contains('settings-dialog')
-		}
-		const timers: number[] = []
-		const settle = () => {
-			for (const delay of [60, 200, 600])
-				timers.push(
-					window.setTimeout(() => {
-						if (lostToDialog()) land()
-					}, delay),
-				)
-		}
-		const clear = () => {
-			for (const timer of timers) window.clearTimeout(timer)
-		}
-		if (land()) {
-			settle()
-			return clear
-		}
-		// Some rows are drawn once their facts arrive (About, the engine's list): land when it is there.
-		const content = page.current
-		if (!content || typeof MutationObserver === 'undefined') return
-		const watch = new MutationObserver(() => {
-			if (!land()) return
-			watch.disconnect()
-			settle()
-		})
-		watch.observe(content, { childList: true, subtree: true })
-		return () => {
-			watch.disconnect()
-			clear()
-		}
+		return landOnSetting(focusId, page.current, domLanding())
 	}, [focusId, section, searching, props.request, config.view !== undefined])
 	return (
 		<section
@@ -688,6 +632,7 @@ function SectionRows(props: SectionProps) {
 				{
 					heading: 'Your usage limits',
 					hideHeading: true,
+					card: false,
 					before: <UsageSection control={props.usage} />,
 				},
 			])
@@ -712,7 +657,12 @@ function SectionRows(props: SectionProps) {
 			return rows([{ heading: 'Where Namzu works', before: <NotificationsSection {...props} /> }])
 		case 'privacy':
 			return rows([
-				{ heading: 'Privacy controls', hideHeading: true, before: <PrivacySection {...props} /> },
+				{
+					heading: 'Privacy controls',
+					hideHeading: true,
+					card: false,
+					before: <PrivacySection {...props} />,
+				},
 			])
 		case 'plugins':
 			return <PluginsPage {...props} />
@@ -733,18 +683,19 @@ function SectionRows(props: SectionProps) {
 				{
 					heading: 'Command shortcuts',
 					hideHeading: true,
+					card: false,
 					before: <CommandShortcutsSection settings={props.settings} />,
 				},
 				{ heading: 'Global shortcuts', before: <GlobalShortcutRows {...props} /> },
 			])
 		case 'desktop':
 			return rows([
-				{ heading: 'Updates', before: <UpdatesRows {...props} /> },
+				{ heading: 'Updates', card: false, before: <UpdatesRows {...props} /> },
 				...(props.os?.loginItem
 					? [{ heading: 'Startup', before: <StartupRows {...props} /> }]
 					: []),
 				{ heading: 'Keep awake', before: <KeepAwakeRows {...props} /> },
-				{ heading: 'Voice', before: <SpeechSection {...props} /> },
+				{ heading: 'Voice', card: false, before: <SpeechSection {...props} /> },
 				{ heading: 'System', before: <SystemRows {...props} /> },
 				{ heading: 'Namzu engine', before: <NamzuEngineRows {...props} /> },
 				{
@@ -759,7 +710,12 @@ function SectionRows(props: SectionProps) {
 			])
 		case 'about':
 			return rows([
-				{ heading: 'About Namzu', hideHeading: true, before: <AboutSection {...props} /> },
+				{
+					heading: 'About Namzu',
+					hideHeading: true,
+					card: false,
+					before: <AboutSection {...props} />,
+				},
 			])
 	}
 }
@@ -779,7 +735,7 @@ function ModelsPage(props: SectionProps) {
 			config={props.config}
 			omit={own ? ['decision'] : undefined}
 			blocks={[
-				{ heading: 'Your models', hideHeading: true, before: <ModelsContainer /> },
+				{ heading: 'Your models', hideHeading: true, card: false, before: <ModelsContainer /> },
 				{
 					heading: 'Choosing a model',
 					before: (
@@ -1045,8 +1001,11 @@ function CatalogueRow({
 	children,
 	label,
 	child,
+	note,
 }: {
 	id: string
+	/** A line about the value now chosen, drawn under the row's own help. */
+	note?: string
 	stacked?: boolean
 	below?: ReactNode
 	children?: ReactNode
@@ -1061,7 +1020,7 @@ function CatalogueRow({
 			label={label ?? entry.label}
 			child={child}
 			description={entry.description}
-			meta={catalogueMeta(entry)}
+			meta={[catalogueMeta(entry), note].filter(Boolean).join(' ')}
 			badge={
 				waitsForRestart(entry) ? { text: 'After restart', sentence: appliesText(entry) } : undefined
 			}
@@ -1073,32 +1032,21 @@ function CatalogueRow({
 	)
 }
 
-function GeneralSection({ settings }: SectionProps) {
-	const group = useId()
+export function GeneralSection({ settings }: SectionProps) {
 	const value = settings.settings?.startup
 	return (
-		<>
-			<CatalogueRow id="startup" stacked>
-				<fieldset className="settings-choices" disabled={!settings.settings}>
-					<legend className="sr-only">{labelOf('startup')}</legend>
-					{STARTUP_CHOICES.map((choice) => (
-						<label key={choice.value} className="settings-choice">
-							<input
-								type="radio"
-								name={group}
-								value={choice.value}
-								checked={value === choice.value}
-								onChange={() => void settings.change({ startup: choice.value })}
-							/>
-							<span>
-								<span className="settings-choice-label">{choice.label}</span>
-								<span className="settings-choice-hint">{choice.hint}</span>
-							</span>
-						</label>
-					))}
-				</fieldset>
-			</CatalogueRow>
-		</>
+		<CatalogueRow
+			id="startup"
+			note={STARTUP_CHOICES.find((choice) => choice.value === value)?.hint}
+		>
+			<SegmentedControl<StartupBehavior>
+				label={labelOf('startup')}
+				value={value}
+				options={STARTUP_CHOICES}
+				disabled={!settings.settings}
+				onChange={(choice) => void settings.change({ startup: choice })}
+			/>
+		</CatalogueRow>
 	)
 }
 
@@ -1248,6 +1196,9 @@ export function SecondsInput({
 	)
 }
 
+/** What to know before choosing PowerShell for a terminal tab. */
+export const POWERSHELL_NOTE = 'Can drop some typed Turkish capitals.'
+
 /**
  * The terminal tabs in this window: the shell a plain tab opens and whether tabs come back after a
  * restart. The rows that follow in the section (the terminal app, the command line) are the
@@ -1261,42 +1212,48 @@ export function TerminalSettings({
 	settings: DesktopSettingsControls
 	shells: ShellChoice[] | null | undefined
 }) {
-	const group = useId()
 	if (shells === null) return null
 	const current = settings.settings?.terminalShell
 	const choices = shells ?? []
 	return (
 		<>
 			{choices.length > 1 && (
-				<CatalogueRow id="terminal-shell" stacked>
-					<fieldset className="settings-choices" disabled={!settings.settings}>
-						<legend className="sr-only">{labelOf('terminal-shell')}</legend>
-						{choices.map((choice) => (
-							<label key={choice.value} className="settings-choice">
-								<input
-									type="radio"
-									name={group}
-									value={choice.value}
-									checked={current === choice.value}
-									onChange={() =>
-										void settings.change({
-											terminalShell: choice.value as DesktopSettings['terminalShell'],
-										})
-									}
-								/>
-								<span>
-									<span className="settings-choice-label">
-										{defaultMarked('terminal-shell', choice.value, choice.label)}
-									</span>
-									{choice.value === 'powershell' ? (
-										<span className="settings-choice-hint">
-											Can drop some typed Turkish capitals.
-										</span>
-									) : null}
-								</span>
-							</label>
-						))}
-					</fieldset>
+				<CatalogueRow
+					id="terminal-shell"
+					note={
+						choices.some((choice) => choice.value === 'powershell') ? POWERSHELL_NOTE : undefined
+					}
+				>
+					{choices.length <= 4 ? (
+						<SegmentedControl<string>
+							label={labelOf('terminal-shell')}
+							value={current}
+							options={choices.map((choice) => ({
+								value: choice.value,
+								label: defaultMarked('terminal-shell', choice.value, choice.label),
+							}))}
+							disabled={!settings.settings}
+							onChange={(choice) =>
+								void settings.change({ terminalShell: choice as DesktopSettings['terminalShell'] })
+							}
+						/>
+					) : (
+						<SelectControl
+							label={labelOf('terminal-shell')}
+							value={current ?? ''}
+							disabled={!settings.settings}
+							onChange={(choice) =>
+								void settings.change({ terminalShell: choice as DesktopSettings['terminalShell'] })
+							}
+						>
+							{!current && <option value="">Choose a shell</option>}
+							{choices.map((choice) => (
+								<option key={choice.value} value={choice.value}>
+									{defaultMarked('terminal-shell', choice.value, choice.label)}
+								</option>
+							))}
+						</SelectControl>
+					)}
 				</CatalogueRow>
 			)}
 			<CatalogueRow id="terminal-restore">
@@ -2333,16 +2290,18 @@ function PrivacySection({ settings }: SettingsPageProps) {
 					<li key={point}>{point}</li>
 				))}
 			</ul>
-			<CatalogueRow id="screen-recording">
-				<AppSwitch
-					settings={settings}
-					settingKey="screenRecording"
-					label={labelOf('screen-recording')}
-					checked={settings.settings?.screenRecording ?? true}
-					disabled={!settings.settings}
-					onChange={(value) => void settings.change({ screenRecording: value })}
-				/>
-			</CatalogueRow>
+			<SettingsCard>
+				<CatalogueRow id="screen-recording">
+					<AppSwitch
+						settings={settings}
+						settingKey="screenRecording"
+						label={labelOf('screen-recording')}
+						checked={settings.settings?.screenRecording ?? true}
+						disabled={!settings.settings}
+						onChange={(value) => void settings.change({ screenRecording: value })}
+					/>
+				</CatalogueRow>
+			</SettingsCard>
 			<p className="settings-note">
 				Record your screen is available on Windows, on a computer you are sitting at. It does not
 				work in a remote session.

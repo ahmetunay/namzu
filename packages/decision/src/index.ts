@@ -56,3 +56,23 @@ export {
 	normalizeModelName,
 	recommendLocalModels,
 } from './models.js'
+
+// "Set it up for me": the jobs handed to a conversation, with their prepared messages.
+export {
+	DECISION_LOCAL_RECIPE,
+	decisionLocalMessage,
+	findSetupRecipe,
+	oneLine,
+	SETUP_IDLE_GRACE_MS,
+	SETUP_MAX_WATCH_MS,
+	SETUP_PERMISSION_MODE,
+	SETUP_RECIPES,
+	SETUP_SERVER_PORTS,
+	type SetupAnswers,
+	type SetupFacts,
+	type SetupOs,
+	type SetupRecipe,
+	type SetupSnapshot,
+	type SetupTestOutcome,
+	type SetupVerdict,
+} from './setup-recipes.js'
