@@ -265,6 +265,7 @@ import { selectRendererPage } from './renderer-page.js'
 import {
 	DESKTOP_BROWSER_PANE_CAPABILITY,
 	DESKTOP_BROWSER_PANE_NEW_TAB_CAPABILITY,
+	DESKTOP_COMPUTER_FRAME_JPEG_CAPABILITY,
 	DESKTOP_MICROSOFT_SIGN_IN_CAPABILITY,
 	DESKTOP_SCHEDULE_CARD_CAPABILITY,
 	DESKTOP_WORKFLOWS_CAPABILITY,
@@ -1007,6 +1008,8 @@ const command: RuntimeCommand = {
 		DESKTOP_WORKFLOWS_CAPABILITY,
 		// This app owns the window Microsoft's sign-in ends in.
 		DESKTOP_MICROSOFT_SIGN_IN_CAPABILITY,
+		// This app draws a JPEG computer frame.
+		DESKTOP_COMPUTER_FRAME_JPEG_CAPABILITY,
 		PLAN_APPROVAL_CAPABILITY,
 	],
 	...(engineDelivery ? { launcher: engineDelivery.launcher() } : {}),
@@ -3297,6 +3300,11 @@ function register(): void {
 	)
 	handle('cancelOp', (opId: unknown, projectId?: string) => operator.cancelOp(opId, projectId))
 	handle('engineBrowser', () => operator.engineBrowser())
+	handle('decisionModel', () => operator.decisionModel())
+	handle('changeDecisionModel', (change: unknown) => operator.changeDecisionModel(change))
+	handle('testDecisionModel', (request: unknown) => operator.testDecisionModel(request))
+	handle('cancelDecisionModelGet', (id: unknown) => operator.cancelDecisionModelGet(id))
+	handle('getDecisionModel', (request: unknown) => operator.getDecisionModel(request))
 	handle('standingInstructions', () => operator.standingInstructions())
 	handle('saveStandingInstructions', (text: unknown, revision: unknown) =>
 		operator.saveStandingInstructions(text, revision),

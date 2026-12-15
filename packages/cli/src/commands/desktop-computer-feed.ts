@@ -14,7 +14,7 @@ export interface ComputerFrameNotification {
 	readonly action: string
 	/** The application the call worked on, when it could be told. */
 	readonly app?: string
-	readonly mimeType: 'image/png'
+	readonly mimeType: 'image/png' | 'image/jpeg'
 	/** The picture, base64. */
 	readonly data: string
 	readonly width: number
@@ -22,6 +22,12 @@ export interface ComputerFrameNotification {
 	/** Where a click landed, as fractions of the picture, when the call clicked. */
 	readonly point?: { readonly x: number; readonly y: number }
 }
+
+/**
+ * Named at `initialize` by an app that can show a JPEG computer frame. An engine that does not see
+ * it sends PNG frames only, so an older app is never handed a picture it cannot draw.
+ */
+export const COMPUTER_FRAME_JPEG_CAPABILITY = 'namzu/computer-frame-jpeg'
 
 export const COMPUTER_BACKEND_NOTIFICATION = 'namzu/session/computer-backend'
 /**

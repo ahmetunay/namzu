@@ -121,6 +121,11 @@ export async function testDecisionConnection(
 		},
 	)
 	if (!model) return { ok: false, reason: 'nothing is configured' }
+	// A model on this computer is loaded on its first question, which takes seconds. Load it first
+	// so the test measures what every later question costs, not the start.
+	if (block.provider === 'local' && 'warm' in model && typeof model.warm === 'function') {
+		await (model as { warm: () => Promise<boolean> }).warm()
+	}
 	const timeout = (deps.startTimeout ?? realTimeout)(CONNECTION_TEST_TIMEOUT_MS)
 	const started = now()
 	try {
@@ -145,6 +150,27 @@ export async function testDecisionConnection(
 	} finally {
 		timeout.clear()
 	}
+}
+
+/**
+ * Loads a model that runs on this computer, which takes seconds to a minute the first time. It is
+ * its own step so a screen can say "Loading the model" and then test what a question costs.
+ */
+export async function warmDecisionConnection(
+	cfg: SavedConnection & { readonly points?: unknown },
+	env: NodeJS.ProcessEnv,
+	deps: ConnectionTestDeps = {},
+): Promise<boolean> {
+	const { points: _points, ...block } = cfg
+	const model = maybeCreateDecisionModel(
+		block as SavedConnection,
+		{ ...env, NAMZU_NO_DECISION: '' },
+		deps,
+	)
+	if (!model) return false
+	if (block.provider !== 'local') return true
+	if (!('warm' in model) || typeof model.warm !== 'function') return true
+	return (model as { warm: () => Promise<boolean> }).warm()
 }
 
 /** Deployment names the resource lists for this key, or none when it does not list them. */

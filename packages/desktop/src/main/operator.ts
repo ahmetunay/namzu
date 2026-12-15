@@ -123,6 +123,19 @@ import {
 	readSkillStage,
 	withManifestDetails,
 } from '../shared/customize-protocol.js'
+import {
+	DECISION_POINTS,
+	DECISION_PROGRESS_NOTIFICATION,
+	DECISION_TEST_WAIT_MS,
+	DECISION_WARM_WAIT_MS,
+	type DecisionModelGetResult,
+	type DecisionModelTestResult,
+	type DecisionModelView,
+	readDecisionGet,
+	readDecisionModel,
+	readDecisionProgress,
+	readDecisionTest,
+} from '../shared/decision-model-protocol.js'
 import type { ProjectDocument } from '../shared/document-preview-protocol.js'
 import { isInRow } from '../shared/event-order.js'
 import { ExpectedHostAnswer } from '../shared/expected-host-answer.js'
@@ -1413,6 +1426,10 @@ export class Operator {
 				if (frame.method === 'namzu/extensions/state') {
 					const event = readStateEvent(frame.params)
 					if (event) this.emit({ kind: 'extensions-state', ...event })
+				} else if (frame.method === DECISION_PROGRESS_NOTIFICATION) {
+					// How far a model download is (the request is made on this engine). One that does not read is dropped.
+					const progress = readDecisionProgress(frame.params)
+					if (progress) this.emit({ kind: 'decision-progress', ...progress })
 				}
 			})
 			try {
@@ -2497,6 +2514,114 @@ export class Operator {
 		if (!client.supportsBrowserStatus()) return null
 		return readEngineBrowser(await client.request('namzu/browser/status', {}))
 	}
+	/**
+	 * The Decision model section: where it runs, its points, and (only when the engine declares that
+	 * a model can run on this computer) what this computer offers. Null where the engine predates it.
+	 */
+	async decisionModel(): Promise<DecisionModelView | null> {
+		const client = await this.registry(false)
+		if (!client.supportsDecisionModel()) return null
+		return this.decisionView(client, await client.request('namzu/decision/read', {}, 15_000))
+	}
+	private decisionView(client: RuntimeClient, answer: unknown): DecisionModelView | null {
+		const view = readDecisionModel(answer)
+		// The engine declares a model can run on this computer by offering to download one.
+		if (view && !client.supportsDecisionLocal()) view.local = undefined
+		return view
+	}
+	async changeDecisionModel(change: unknown): Promise<DecisionModelView> {
+		const client = await this.registry(false)
+		if (!client.supportsDecisionModel())
+			throw new ExpectedHostAnswer(
+				'Update Namzu to a version that can change the decision model here.',
+			)
+		const row = (change && typeof change === 'object' ? change : {}) as Record<string, unknown>
+		const params: Record<string, unknown> = {}
+		const copy = (keys: readonly string[]) => {
+			for (const key of keys) {
+				const value = row[key]
+				if (value === undefined) continue
+				if (typeof value !== 'string' || value.length > 2048)
+					throw new Error('Invalid decision model change.')
+				params[key] = value
+			}
+		}
+		if (row.point !== undefined) {
+			if (
+				!DECISION_POINTS.some((point) => point === row.point) ||
+				(row.mode !== 'on' && row.mode !== 'off')
+			)
+				throw new Error('Invalid decision model change.')
+			params.point = row.point
+			params.mode = row.mode
+		} else if (row.place === 'off') params.place = 'off'
+		else if (row.place === 'local') {
+			params.place = 'local'
+			copy(['url', 'model'])
+		} else if (row.place === 'api') {
+			if (row.kind !== 'azure' && row.kind !== 'http' && row.kind !== 'openrouter')
+				throw new Error('Invalid decision model change.')
+			params.place = 'api'
+			params.kind = row.kind
+			copy(['endpoint', 'deployment', 'url', 'model', 'key', 'keyEnv'])
+		} else throw new Error('Invalid decision model change.')
+		const view = this.decisionView(
+			client,
+			await client.request('namzu/decision/set', params, 20_000),
+		)
+		if (!view) throw new Error('The decision model did not answer in a form this app can read.')
+		return view
+	}
+	async testDecisionModel(request?: unknown): Promise<DecisionModelTestResult> {
+		const client = await this.registry(false)
+		if (!client.supportsDecisionModel())
+			throw new ExpectedHostAnswer(
+				'Update Namzu to a version that can test the decision model here.',
+			)
+		// Loading a model on this computer is its own step with a wait longer than the engine's limit
+		// for it; the test after it is a question that is short on a loaded model.
+		const warm =
+			request && typeof request === 'object' && (request as { warm?: unknown }).warm === true
+		return readDecisionTest(
+			await client.request(
+				'namzu/decision/test',
+				warm ? { warm: true } : {},
+				warm ? DECISION_WARM_WAIT_MS : DECISION_TEST_WAIT_MS,
+			),
+		)
+	}
+	private readonly decisionDownloads = new Set<string>()
+	/** Stops a download of that model; false when none was running or the engine cannot. */
+	async cancelDecisionModelGet(id: unknown): Promise<boolean> {
+		if (typeof id !== 'string' || id.length === 0 || id.length > 80) return false
+		const client = await this.registry(false)
+		if (!client.supportsDecisionLocal()) return false
+		const answer = (await client.request('namzu/decision/get_cancel', { id }, 15_000)) as {
+			cancelled?: unknown
+		} | null
+		return answer?.cancelled === true
+	}
+	async getDecisionModel(request: unknown): Promise<DecisionModelGetResult> {
+		const client = await this.registry(false)
+		if (!client.supportsDecisionLocal())
+			throw new ExpectedHostAnswer(
+				'Update Namzu to a version that can download a decision model here.',
+			)
+		const row = (request && typeof request === 'object' ? request : {}) as Record<string, unknown>
+		if (typeof row.id !== 'string' || typeof row.url !== 'string' || row.confirmed !== true)
+			throw new ExpectedHostAnswer('Confirm the download first.')
+		// A model is several gigabytes, so this request has no time limit of its own: the engine stops
+		// a download that goes quiet, and the page stops it when it closes.
+		const id = row.id
+		this.decisionDownloads.add(id)
+		try {
+			return readDecisionGet(
+				await client.request('namzu/decision/get', { id, url: row.url, confirmed: true }, 0),
+			)
+		} finally {
+			this.decisionDownloads.delete(id)
+		}
+	}
 	private async userServersHost(): Promise<RuntimeClient> {
 		const client = await this.registry(false)
 		if (!client.supportsUserMcpServers())
@@ -3414,6 +3539,7 @@ export class Operator {
 			event.kind !== 'config-file-changed' &&
 			event.kind !== 'limits' &&
 			event.kind !== 'op-progress' &&
+			event.kind !== 'decision-progress' &&
 			event.kind !== 'extensions-state' &&
 			event.kind !== 'extension-page' &&
 			event.kind !== 'unread'
@@ -11733,6 +11859,11 @@ export class Operator {
 		for (const item of this.conversations.values())
 			if (item.running && !item.view.palId) item.view.closedWhileRunning = true
 		this.backgroundWork.close()
+		// A model download goes with the app: the engine is asked to stop it before it is closed.
+		const registry = this.registryClient
+		if (registry)
+			for (const id of this.decisionDownloads)
+				registry.request('namzu/decision/get_cancel', { id }, 5_000).catch(() => {})
 		await this.signInAttempts.close()
 		this.configWatch?.close()
 		this.configWatch = undefined
