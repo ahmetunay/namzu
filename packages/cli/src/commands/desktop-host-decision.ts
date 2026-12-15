@@ -9,6 +9,7 @@ import {
 	recommendLocalModels,
 } from '@namzu/decision'
 import { parse as parseYaml } from 'yaml'
+import { loadConfig } from '../config/load.js'
 import {
 	DECISION_POINT_IDS,
 	type DecisionConfig,
@@ -17,24 +18,35 @@ import {
 	type DecisionPointsConfig,
 } from '../config/schema.js'
 import { deleteUserConfigValue, setUserConfigValue, userConfigPath } from '../config/user-config.js'
+import { claimSetupPrompt } from '../integrations/computer-use/setup-prompt.js'
 import {
 	DEFAULT_CONNECTED_POINTS,
 	type SavedConnection,
 	connectionToBlock,
 	decisionPlaceLabel,
+	readComputerUseOffer,
 	readDecisionKey,
+	recordComputerUseOffer,
 	recordOffer,
 	resolveDecisionShorthand,
+	shouldOfferComputerUseDecision,
 } from '../integrations/decision/connection.js'
 import {
 	type FoundServer,
 	createPullProgressTracker,
-	detectGpuGb,
 	discoverLocalServers,
 	formatBytes,
-	machineProfile,
 	pullOllamaModel,
 } from '../integrations/decision/local-setup.js'
+import {
+	type MachineDeps,
+	type MachineFacts,
+	describeMachine,
+	detectMachine,
+	machineDataDir,
+	machineProfile,
+	readFreeDiskGb,
+} from '../integrations/decision/machine-profile.js'
 import { OPENROUTER_DECISION_URL } from '../integrations/decision/openrouter.js'
 import { defaultPointMode } from '../integrations/decision/points.js'
 import {
@@ -60,6 +72,10 @@ export const DECISION_SET_METHOD = 'namzu/decision/set'
 export const DECISION_TEST_METHOD = 'namzu/decision/test'
 export const DECISION_GET_METHOD = 'namzu/decision/get'
 export const DECISION_GET_CANCEL_METHOD = 'namzu/decision/get_cancel'
+/** Whether the offer at the first computer-use step is due now: `{ due }`. */
+export const DECISION_OFFER_METHOD = 'namzu/decision/offer'
+/** The person's answer to that offer (`later` or `never`), kept in its own file. */
+export const DECISION_OFFER_ANSWER_METHOD = 'namzu/decision/offer_answer'
 /** Sent while a model downloads: `{ id, percent, completedBytes, totalBytes }`. */
 export const DECISION_PROGRESS_NOTIFICATION = 'namzu/decision/progress'
 
@@ -127,8 +143,12 @@ function kindOf(block: DecisionConfig): ConnectionKind {
 
 export interface LocalView {
 	gpuGb?: number
+	/** What was found about this computer, in one plain line (empty when nothing could be read). */
+	machine: string
 	headline: string
 	apiAdvised: boolean
+	/** True when nothing should be downloaded here (not enough memory or disk). */
+	noLocal: boolean
 	servers: {
 		runtime: string
 		label: string
@@ -157,8 +177,9 @@ export interface LocalView {
 	}[]
 }
 
-function localView(servers: readonly FoundServer[], gpuGb: number | undefined): LocalView {
-	const advice = recommendLocalModels(machineProfile(servers, gpuGb))
+function localView(servers: readonly FoundServer[], facts: MachineFacts | undefined): LocalView {
+	const advice = recommendLocalModels(machineProfile(servers, facts))
+	const gpuGb = facts?.gpu.kind === 'nvidia' ? facts.gpu.vramGb : undefined
 	const ollama = servers.find((server) => server.runtime === 'ollama')
 	const models = CURATED_DECISION_MODELS.map((model) => {
 		let installedOn: string | undefined
@@ -195,8 +216,10 @@ function localView(servers: readonly FoundServer[], gpuGb: number | undefined): 
 	})
 	return {
 		...(gpuGb !== undefined ? { gpuGb } : {}),
+		machine: facts ? describeMachine(facts) : '',
 		headline: advice.headline,
 		apiAdvised: advice.apiAdvised,
+		noLocal: advice.noLocal === true,
 		servers: servers.map((server) => ({
 			runtime: server.runtime,
 			label: server.label,
@@ -216,7 +239,13 @@ function localView(servers: readonly FoundServer[], gpuGb: number | undefined): 
 export interface DecisionHostDeps {
 	readonly env?: NodeJS.ProcessEnv
 	readonly discover?: () => Promise<FoundServer[]>
-	readonly gpu?: () => Promise<number | undefined>
+	/** What the default reading of this computer runs with (a test gives it a fake program runner). */
+	readonly machineDeps?: MachineDeps
+	/**
+	 * Reads this computer. `otherGpu` is true only when the person asked for the check (the offer's
+	 * Yes): on Windows that is the one probe that starts PowerShell.
+	 */
+	readonly machine?: (options: { otherGpu: boolean }) => Promise<MachineFacts | undefined>
 	readonly test?: typeof testDecisionConnection
 	readonly pull?: typeof pullOllamaModel
 	readonly warm?: typeof warmDecisionConnection
@@ -224,6 +253,9 @@ export interface DecisionHostDeps {
 	readonly notify?: (method: string, params: Record<string, unknown>) => void
 	/** How long a download may be silent before it stops. */
 	readonly stallMs?: number
+	/** `computerUse.offerLocalDecision` as the settings say it now; absent reads the files. */
+	readonly offerSetting?: () => boolean
+	readonly now?: () => number
 }
 
 /** The sentence for a finished test, in the words a person reads. */
@@ -237,11 +269,49 @@ export function decisionTestText(result: ConnectionTestResult): string {
 export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 	const env = deps.env ?? process.env
 	const discover = deps.discover ?? (() => discoverLocalServers())
-	const gpu = deps.gpu ?? (() => detectGpuGb())
+	const detect =
+		deps.machine ??
+		((options: { otherGpu: boolean }) =>
+			detectMachine({
+				...deps.machineDeps,
+				dataDir: machineDataDir({ env }),
+				windowsGpuProbe: options.otherGpu,
+			}))
+	// GPU, memory and threads do not change while the app runs: read once, and again only when a
+	// fuller read (with the other-card probe) is asked for after a cheap one. Free disk does change
+	// (a download fills it), so it is read afresh on every read when the default reader is in use.
+	let cached: { facts: Promise<MachineFacts | undefined>; otherGpu: boolean } | undefined
+	const machine = async (otherGpu: boolean): Promise<MachineFacts | undefined> => {
+		if (!cached || (otherGpu && !cached.otherGpu)) {
+			const facts = detect({ otherGpu })
+			cached = { facts, otherGpu }
+			// A read that failed is not kept: the next one tries again.
+			facts.catch(() => {
+				if (cached?.facts === facts) cached = undefined
+			})
+		}
+		const facts = await cached.facts
+		if (!facts || deps.machine) return facts
+		const freeDiskGb = await readFreeDiskGb({
+			...deps.machineDeps,
+			dataDir: machineDataDir({ env }),
+		})
+		const { freeDiskGb: _stale, ...rest } = facts
+		return freeDiskGb === undefined ? rest : { ...rest, freeDiskGb }
+	}
 	const test = deps.test ?? testDecisionConnection
 	const pull = deps.pull ?? pullOllamaModel
 	const warm = deps.warm ?? warmDecisionConnection
 	const stallMs = deps.stallMs ?? DECISION_GET_STALL_MS
+	const offerSetting =
+		deps.offerSetting ??
+		(() => {
+			try {
+				return loadConfig({ env }).computerUse?.offerLocalDecision !== false
+			} catch {
+				return true
+			}
+		})
 	/** Downloads running now, by model id: a second request for the same model is refused. */
 	const downloads = new Map<string, AbortController>()
 	const stopDownloads = () => {
@@ -249,9 +319,9 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 		downloads.clear()
 	}
 
-	async function read() {
+	async function read(otherGpu = false) {
 		const block = readBlock(env)
-		const [servers, gpuGb] = await Promise.all([discover(), gpu()])
+		const [servers, facts] = await Promise.all([discover(), machine(otherGpu)])
 		const connection = block
 			? {
 					kind: kindOf(block),
@@ -275,7 +345,7 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 			...(connection ? { connection } : {}),
 			points: pointsOf(block),
 			switchedOff: env.NAMZU_NO_DECISION === '1',
-			local: localView(servers, gpuGb),
+			local: localView(servers, facts),
 		}
 	}
 
@@ -295,8 +365,36 @@ export function createDecisionMethods(deps: DecisionHostDeps = {}) {
 
 	return {
 		[DECISION_READ_METHOD]: async (params: Record<string, unknown> = {}) => {
-			exact(params, [])
-			return read()
+			exact(params, ['otherGpu'])
+			if (params.otherGpu !== undefined && typeof params.otherGpu !== 'boolean')
+				throw new Error('Invalid otherGpu.')
+			return read(params.otherGpu === true)
+		},
+		[DECISION_OFFER_METHOD]: async (params: Record<string, unknown> = {}) => {
+			exact(params, ['sessionId'])
+			if (params.sessionId !== undefined && typeof params.sessionId !== 'string')
+				throw new Error('Invalid sessionId.')
+			const due = shouldOfferComputerUseDecision({
+				record: readComputerUseOffer({ env }),
+				// A connected decision model (a block, or the shorthand with a saved connection) ends it.
+				setting: readBlock(env) ? 'block' : 'absent',
+				env,
+				now: (deps.now ?? Date.now)(),
+				enabled: offerSetting(),
+			})
+			// One setup prompt per session: the fast-model suggestion, if shown, took it.
+			return { due: due && claimSetupPrompt(params.sessionId, 'decision-offer') }
+		},
+		[DECISION_OFFER_ANSWER_METHOD]: async (params: Record<string, unknown>) => {
+			exact(params, ['answer'])
+			if (params.answer !== 'later' && params.answer !== 'never')
+				throw new Error('Answer later or never.')
+			recordComputerUseOffer(
+				params.answer,
+				{ env },
+				deps.now ? () => new Date(deps.now?.() ?? 0) : undefined,
+			)
+			return { ok: true }
 		},
 		[DECISION_SET_METHOD]: async (params: Record<string, unknown>) => {
 			exact(params, [

@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userConfigPath } from '../../config/user-config.js'
+import {
+	claimSetupPrompt,
+	resetSetupPromptClaims,
+} from '../../integrations/computer-use/setup-prompt.js'
 import type { FoundServer } from '../../integrations/decision/local-setup.js'
 import { createDecisionMethods, decisionTestText } from '../desktop-host-decision.js'
 
@@ -28,7 +32,7 @@ function methods(over: Parameters<typeof createDecisionMethods>[0] = {}) {
 	return createDecisionMethods({
 		env: { ...process.env, NAMZU_HOME: home },
 		discover: async () => [OLLAMA],
-		gpu: async () => 12,
+		machine: async () => ({ gpu: { kind: 'nvidia', vramGb: 12 } }),
 		...over,
 	})
 }
@@ -324,7 +328,11 @@ it('loads a model on this computer as its own step and never asks the question i
 
 it('marks one model as recommended for this computer, with and without a graphics card', async () => {
 	const marked = async (gpu: number | undefined) => {
-		const answer = (await methods({ gpu: async () => gpu })['namzu/decision/read']({})) as {
+		const answer = (await methods({
+			machine: async () => ({
+				gpu: gpu === undefined ? { kind: 'none' } : { kind: 'nvidia', vramGb: gpu },
+			}),
+		})['namzu/decision/read']({})) as {
 			local: { models: { id: string; recommended: boolean }[] }
 		}
 		return answer.local.models.filter((model) => model.recommended).map((model) => model.id)
@@ -394,5 +402,151 @@ describe('the shorthand `decision: true`', () => {
 		})) as { place: string; points: Record<string, string> }
 		expect(api.place).toBe('api')
 		expect(api.points.pick).toBe('on')
+	})
+})
+
+it('says what was found about the computer, and that nothing should be downloaded when disk is short', async () => {
+	const answer = (await methods({
+		machine: async () => ({
+			gpu: { kind: 'nvidia', name: 'GeForce RTX 3090', vramGb: 24 },
+			ramGb: 32,
+			freeDiskGb: 2,
+		}),
+	})['namzu/decision/read']({})) as {
+		local: { machine: string; noLocal: boolean; models: { recommended: boolean }[] }
+	}
+	expect(answer.local.machine).toBe('GeForce RTX 3090, 24 GB · 32 GB memory · 2 GB free disk')
+	expect(answer.local.noLocal).toBe(true)
+	expect(answer.local.models.some((model) => model.recommended)).toBe(false)
+})
+
+// --- the offer at the first computer-use step ----------------------------------------------------
+
+describe('the offer at the first computer-use step', () => {
+	const DAY = 24 * 60 * 60 * 1000
+	let clock = Date.parse('2030-06-01T12:00:00Z')
+	const offer = (over: Parameters<typeof methods>[0] = {}) =>
+		methods({ now: () => clock, offerSetting: () => true, ...over })
+
+	it('is due when nothing is connected and nothing was answered', async () => {
+		expect(await offer()['namzu/decision/offer']({})).toEqual({ due: true })
+	})
+
+	it('is not due in a session where the fast-model suggestion was shown, and stays due in another', async () => {
+		resetSetupPromptClaims()
+		expect(claimSetupPrompt('s1', 'fast-model')).toBe(true)
+		const m = offer()
+		expect(await m['namzu/decision/offer']({ sessionId: 's1' })).toEqual({ due: false })
+		expect(await m['namzu/decision/offer']({ sessionId: 's2' })).toEqual({ due: true })
+		// Shown first in s2, the decision offer holds it: the fast-model suggestion waits.
+		expect(claimSetupPrompt('s2', 'fast-model')).toBe(false)
+		resetSetupPromptClaims()
+	})
+
+	it('Not now holds for a day, and Dont ask again for good, in its own file', async () => {
+		const m = offer()
+		await m['namzu/decision/offer_answer']({ answer: 'later' })
+		expect(await m['namzu/decision/offer']({})).toEqual({ due: false })
+		clock += DAY + 1000
+		expect(await m['namzu/decision/offer']({})).toEqual({ due: true })
+		await m['namzu/decision/offer_answer']({ answer: 'never' })
+		clock += 365 * DAY
+		expect(await m['namzu/decision/offer']({})).toEqual({ due: false })
+		expect(existsSync(join(home, 'computer-use-decision-offer.json'))).toBe(true)
+		expect(existsSync(join(home, 'decision-offer.json'))).toBe(false)
+	})
+
+	it('is not due with the setting off, the kill switch on, or a model connected', async () => {
+		expect(await offer({ offerSetting: () => false })['namzu/decision/offer']({})).toEqual({
+			due: false,
+		})
+		expect(
+			await offer({ env: { ...process.env, NAMZU_HOME: home, NAMZU_NO_DECISION: '1' } })[
+				'namzu/decision/offer'
+			]({}),
+		).toEqual({ due: false })
+		await offer()['namzu/decision/set']({
+			place: 'local',
+			url: 'http://127.0.0.1:11434',
+			model: 'kev:4b',
+		})
+		expect(await offer()['namzu/decision/offer']({})).toEqual({ due: false })
+	})
+
+	it('refuses an answer other than later or never', async () => {
+		await expect(offer()['namzu/decision/offer_answer']({ answer: 'yes' })).rejects.toThrow()
+	})
+})
+
+// --- reading this computer ---------------------------------------------------------------------
+
+describe('reading this computer', () => {
+	it("a plain read on Windows starts no PowerShell; the offer's Yes asks for it once, and it is kept", async () => {
+		const ran: string[] = []
+		const host = createDecisionMethods({
+			env: { ...process.env, NAMZU_HOME: home },
+			discover: async () => [],
+			machineDeps: {
+				platform: 'win32',
+				arch: 'x64',
+				wsl: false,
+				totalMemory: () => 32 * 1024 ** 3,
+				threads: () => 8,
+				run: async (command) => {
+					ran.push(command)
+					return command === 'powershell.exe' ? 'AMD Radeon RX 7800\n' : undefined
+				},
+			},
+		})
+		await host['namzu/decision/read']({})
+		await host['namzu/decision/read']({})
+		expect(ran).not.toContain('powershell.exe')
+		const before = ran.length
+		const asked = (await host['namzu/decision/read']({ otherGpu: true })) as {
+			local: { machine: string }
+		}
+		expect(ran.filter((command) => command === 'powershell.exe')).toHaveLength(1)
+		expect(asked.local.machine).toContain('AMD Radeon RX 7800')
+		// Kept for the session: neither another full read nor a plain one runs anything more.
+		const after = ran.length
+		expect(after).toBeGreaterThan(before)
+		await host['namzu/decision/read']({ otherGpu: true })
+		await host['namzu/decision/read']({})
+		expect(ran).toHaveLength(after)
+	})
+
+	it('refuses a read parameter that is not a yes or no', async () => {
+		await expect(methods()['namzu/decision/read']({ otherGpu: 'yes' })).rejects.toThrow(
+			'Invalid otherGpu.',
+		)
+	})
+})
+
+describe('free disk is read afresh', () => {
+	it('advice after a download sees the new free disk, while the rest stays cached', async () => {
+		let free = 50 * 1024 ** 3
+		let threadReads = 0
+		const host = createDecisionMethods({
+			env: { ...process.env, NAMZU_HOME: home },
+			discover: async () => [],
+			machineDeps: {
+				platform: 'linux',
+				arch: 'x64',
+				wsl: false,
+				totalMemory: () => 32 * 1024 ** 3,
+				threads: () => {
+					threadReads += 1
+					return 8
+				},
+				run: async () => undefined,
+				freeBytes: async () => free,
+			},
+		})
+		const first = (await host['namzu/decision/read']({})) as { local: { machine: string } }
+		expect(first.local.machine).toContain('50 GB free disk')
+		free = 3 * 1024 ** 3
+		const second = (await host['namzu/decision/read']({})) as { local: { machine: string } }
+		expect(second.local.machine).toContain('3 GB free disk')
+		expect(threadReads).toBe(1)
 	})
 })

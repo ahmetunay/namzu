@@ -142,6 +142,42 @@ const computerTools = vi.hoisted(() => ({
 	options: [] as Array<{ screenshotFormat?: () => 'png' | 'jpeg' }>,
 }))
 
+// What a test runs from inside the mocked query, while the turn is open: the tools, and who answers a question.
+const queryHook = vi.hoisted(() => ({
+	run: undefined as ((params: { toolsets: readonly unknown[] }) => Promise<void>) | undefined,
+}))
+// The options the session built its sub-agent runtime with, newest last.
+const runtimeOptions = vi.hoisted(() => ({
+	// Whether the stub runtime offers `computer_task`, as the real one does; off, as the older tests expect.
+	operator: false,
+	built: [] as Array<{
+		computerOperator?: {
+			model: (signal?: AbortSignal) => Promise<{ provider: string; model: string } | undefined>
+			onUnusable?: (
+				selection: { provider: string; model: string },
+				failure: string,
+			) => Promise<{
+				next?: { provider: string; model: string }
+				notice?: string
+			}>
+			tools: () => readonly Toolset[]
+			prompt: string
+		}
+	}>,
+}))
+// The person's own settings file is not written by a test.
+const savedSettings = vi.hoisted(() => ({ calls: [] as unknown[][] }))
+vi.mock('../../config/user-config.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../../config/user-config.js')>()
+	return {
+		...actual,
+		setUserConfigValue: (...args: unknown[]) => {
+			savedSettings.calls.push(args)
+			return '/dev/null'
+		},
+	}
+})
+
 let queryToolNames: readonly string[] = []
 let queryTools: readonly LLMToolSchema[] = []
 let enforcedToolNames: readonly string[] = []
@@ -168,45 +204,72 @@ vi.mock('@namzu/sdk', async (importOriginal) => {
 				.map((name) => manager.get(name))
 				.filter((tool): tool is NonNullable<typeof tool> => tool?.enforceModelInput === true)
 				.map((tool) => tool.name)
-			return (async function* () {})()
+			return (async function* () {
+				await queryHook.run?.(params)
+				yield* []
+			})()
 		},
 	}
 })
 
 vi.mock('../../integrations/subagents/runtime.js', () => ({
-	createSubagentRuntime: async () => ({
-		gatewayForTurn: async () => ({}) as never,
-		completionInboxForTurn: async () => new (await import('@namzu/sdk')).CompletionInbox(),
-		releaseTurn: async () => {},
-		liveChildSessionIds: () => new Set<string>(),
-		agentTool: {
-			name: 'Agent',
-			description: 'stub',
-			inputSchema: { type: 'object', properties: {} },
-			modelInputSchema: { type: 'object', properties: {}, additionalProperties: false },
-			execute: async () => ({ success: true, output: '' }),
-		},
-		waitForTaskTool: {
-			name: 'wait_for_task',
-			description: 'stub',
-			inputSchema: { type: 'object', properties: {} },
-			modelInputSchema: { type: 'object', properties: {}, additionalProperties: false },
-			execute: async () => ({ success: true, output: '' }),
-		},
-		allowedAgentIds: [],
-	}),
+	createSubagentRuntime: async (options: (typeof runtimeOptions.built)[number]) => {
+		runtimeOptions.built.push(options)
+		return {
+			gatewayForTurn: async () => ({}) as never,
+			completionInboxForTurn: async () => new (await import('@namzu/sdk')).CompletionInbox(),
+			releaseTurn: async () => {},
+			liveChildSessionIds: () => new Set<string>(),
+			agentTool: {
+				name: 'Agent',
+				description: 'stub',
+				inputSchema: { type: 'object', properties: {} },
+				modelInputSchema: { type: 'object', properties: {}, additionalProperties: false },
+				execute: async () => ({ success: true, output: '' }),
+			},
+			waitForTaskTool: {
+				name: 'wait_for_task',
+				description: 'stub',
+				inputSchema: { type: 'object', properties: {} },
+				modelInputSchema: { type: 'object', properties: {}, additionalProperties: false },
+				execute: async () => ({ success: true, output: '' }),
+			},
+			allowedAgentIds: [],
+			// Present exactly when the session asked for a screen operator, as the real runtime does.
+			...(runtimeOptions.operator && options.computerOperator
+				? {
+						computerTaskTool: {
+							name: 'computer_task',
+							description: 'stub',
+							inputSchema: { type: 'object', properties: {} },
+							modelInputSchema: { type: 'object', properties: {}, additionalProperties: false },
+							execute: async () => {
+								taskRuns.push('computer_task ran')
+								return { success: true, output: '' }
+							},
+						},
+					}
+				: {}),
+		}
+	},
 }))
 
 let workDir = ''
+const taskRuns: string[] = []
 const open: Array<{ close(): Promise<void> }> = []
 
 beforeEach(() => {
 	workDir = mkdtempSync(join(tmpdir(), 'namzu-computer-use-'))
 	queryToolNames = []
+	taskRuns.length = 0
 	queryTools = []
 	enforcedToolNames = []
 	querySystemPrompt = ''
 	computerTools.options.length = 0
+	runtimeOptions.built.length = 0
+	runtimeOptions.operator = false
+	savedSettings.calls.length = 0
+	queryHook.run = undefined
 	desktop.failInitialize = false
 	desktop.noControl = false
 	desktop.browserUnavailableReason = undefined
@@ -735,5 +798,276 @@ describe('computer use follows its switch in an open conversation', () => {
 			// drain into the mocked query boundary
 		}
 		expect(queryToolNames).not.toContain('request_computer_use')
+	})
+})
+
+describe('computer use on the fast model', () => {
+	async function open_(
+		extra: Record<string, unknown>,
+		providerModel?: string,
+		providers: DetectedProvider[] = detected,
+	) {
+		runtimeOptions.operator = true
+		const { createAgentSession } = await import('../agent.js')
+		const session = await createAgentSession(
+			providerModel
+				? ({
+						version: 3,
+						providers: [{ id: 'anthropic', model: providerModel }],
+						subagents: { active: [] },
+					} as Preferences)
+				: prefs,
+			providers,
+			{ toolLoading: 'eager', cwd: workDir, enableComputerUse: true, ...extra },
+		)
+		open.push(session)
+		return session
+	}
+	async function turn(session: Awaited<ReturnType<typeof open_>>, ask?: () => Promise<unknown>) {
+		for await (const _ of session.send([{ role: 'user', content: 'look at the screen' } as never], {
+			...(ask ? { onQuestion: ask as never } : {}),
+		})) {
+			// drain into the mocked query boundary
+		}
+	}
+
+	it('keeps the conversation model by default: computer_use, no computer_task', async () => {
+		const session = await open_({})
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+		expect(queryToolNames).not.toContain('computer_task')
+	})
+
+	it('hands screen tasks over when set to auto: computer_task takes the place of computer_use and the operator runs on the provider’s fast model', async () => {
+		const session = await open_({ askUser: async () => undefined, readComputerModel: () => 'auto' })
+		await turn(session, async () => ({ kind: 'skipped' }))
+		expect(queryToolNames).toContain('computer_task')
+		expect(queryToolNames).not.toContain('computer_use')
+		const operator = runtimeOptions.built.at(-1)?.computerOperator
+		expect(operator).toBeDefined()
+		expect(await operator?.model()).toEqual({ provider: 'anthropic', model: 'claude-haiku-5-5' })
+		// The operator holds the computer tool and nothing else.
+		expect(operator?.tools().flatMap((ts) => ts.tools().map((tool) => tool.name))).toEqual([
+			'computer_use',
+		])
+	})
+
+	it('same leaves the tool set as it was: computer_use, no computer_task', async () => {
+		const session = await open_({ readComputerModel: () => 'same' })
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+		expect(queryToolNames).not.toContain('computer_task')
+		// There is no executor to name, so a task handed over anyway runs on the conversation's own model.
+		expect(await runtimeOptions.built.at(-1)?.computerOperator?.model()).toEqual({
+			provider: 'anthropic',
+			model: 'claude-opus-5',
+		})
+	})
+
+	it('runs the steps on a model the person names', async () => {
+		const session = await open_({ readComputerModel: () => 'claude-sonnet-5-5' })
+		await turn(session)
+		expect(queryToolNames).toContain('computer_task')
+		expect(await runtimeOptions.built.at(-1)?.computerOperator?.model()).toEqual({
+			provider: 'anthropic',
+			model: 'claude-sonnet-5-5',
+		})
+	})
+
+	it('changes nothing when the conversation already runs on the fast model', async () => {
+		const session = await open_({ readComputerModel: () => 'auto' }, 'claude-haiku-5-5')
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+		expect(queryToolNames).not.toContain('computer_task')
+	})
+
+	it('hands over in a run with nobody to ask too, where every call is refused or allowed by the same rules', async () => {
+		const session = await open_({ computerUseUnattended: true, readComputerModel: () => 'auto' })
+		await turn(session)
+		expect(queryToolNames).toContain('computer_task')
+		expect(queryToolNames).not.toContain('computer_use')
+		expect(runtimeOptions.built.at(-1)?.computerOperator).toBeDefined()
+	})
+
+	it('keeps computer_use when the run withholds either tool or limits the tools to a list without both', async () => {
+		for (const extra of [
+			{ withheldTools: ['computer_task'] },
+			{ withheldTools: ['computer_use'] },
+			{ onlyTools: ['computer_use'] },
+		]) {
+			const session = await open_({ ...extra, readComputerModel: () => 'auto' })
+			await turn(session)
+			expect(queryToolNames, JSON.stringify(extra)).not.toContain('computer_task')
+			expect(await runtimeOptions.built.at(-1)?.computerOperator?.model()).toBeUndefined()
+		}
+		// A turn that is limited to one of them: the same.
+		const session = await open_({ readComputerModel: () => 'auto' })
+		for await (const _ of session.send([{ role: 'user', content: 'look' } as never], {
+			onlyTools: ['computer_use'],
+		})) {
+			// drain into the mocked query boundary
+		}
+		expect(queryToolNames).not.toContain('computer_task')
+		expect(await runtimeOptions.built.at(-1)?.computerOperator?.model()).toBeUndefined()
+	})
+
+	it('follows the setting from the next message, never in the middle of a turn', async () => {
+		let setting = 'same'
+		const session = await open_({ readComputerModel: () => setting })
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+		setting = 'auto'
+		await turn(session)
+		expect(queryToolNames).toContain('computer_task')
+		expect(queryToolNames).not.toContain('computer_use')
+		setting = 'same'
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+	})
+
+	it('offers the fast model once, at the first screen call, to a person who chose same', async () => {
+		const session = await open_({ readComputerModel: () => 'same' })
+		queryHook.run = async (params) => {
+			const tool = params.toolsets
+				.flatMap((ts) => (ts as Toolset).tools())
+				.find((candidate) => candidate.name === 'computer_use')
+			// The call itself may fail (there is no real screen here); the question comes first.
+			await tool?.execute({ type: 'list_windows' } as never, {} as never).catch(() => undefined)
+			await tool?.execute({ type: 'list_windows' } as never, {} as never).catch(() => undefined)
+		}
+		await turn(session, async () => ({ kind: 'answer', selectedOptionIds: ['use'] }))
+		expect(savedSettings.calls).toHaveLength(1)
+		expect(savedSettings.calls[0]?.slice(0, 2)).toEqual([['computerUse', 'model'], 'auto'])
+		// A second turn does not ask again.
+		await turn(session, async () => ({ kind: 'answer', selectedOptionIds: ['use'] }))
+		expect(savedSettings.calls).toHaveLength(1)
+	})
+
+	it('does not offer it when the person turned the suggestion off', async () => {
+		const session = await open_({
+			readComputerModel: () => 'same',
+			readSuggestFastModel: () => false,
+		})
+		queryHook.run = async (params) => {
+			const tool = params.toolsets
+				.flatMap((ts) => (ts as Toolset).tools())
+				.find((candidate) => candidate.name === 'computer_use')
+			await tool?.execute({ type: 'list_windows' } as never, {} as never).catch(() => undefined)
+		}
+		await turn(session, async () => ({ kind: 'answer', selectedOptionIds: ['use'] }))
+		expect(savedSettings.calls).toHaveLength(0)
+	})
+
+	it('offers the fast model once to a person who set nothing, which is the default', async () => {
+		const session = await open_({})
+		queryHook.run = async (params) => {
+			const tool = params.toolsets
+				.flatMap((ts) => (ts as Toolset).tools())
+				.find((candidate) => candidate.name === 'computer_use')
+			await tool?.execute({ type: 'list_windows' } as never, {} as never).catch(() => undefined)
+			await tool?.execute({ type: 'list_windows' } as never, {} as never).catch(() => undefined)
+		}
+		const questions: string[] = []
+		await turn(session, async (question?: unknown) => {
+			questions.push(String((question as { question?: string } | undefined)?.question ?? ''))
+			return { kind: 'answer', selectedOptionIds: ['keep'] }
+		})
+		expect(questions).toHaveLength(1)
+		expect(questions[0]).toContain('claude-haiku-5-5')
+		// A "keep" saves nothing and the question is not asked again.
+		expect(savedSettings.calls).toHaveLength(0)
+		await turn(session, async () => ({ kind: 'answer', selectedOptionIds: ['keep'] }))
+		expect(questions).toHaveLength(1)
+	})
+
+	it('asks before the first screen task is started, outside the deadline the tool has', async () => {
+		const session = await open_({ readComputerModel: () => 'claude-sonnet-5-5' })
+		let task:
+			| { timeoutMs?: number; execute(input: never, context: never): Promise<unknown> }
+			| undefined
+		const events: string[] = []
+		queryHook.run = async (params) => {
+			task = params.toolsets
+				.flatMap((ts) => (ts as Toolset).tools())
+				.find((candidate) => candidate.name === 'computer_task')
+			await task?.execute({ goal: 'g', done_when: 'd' } as never, {} as never)
+			events.push(...taskRuns)
+		}
+		const questions: string[] = []
+		await turn(session, async (question?: unknown) => {
+			questions.push(String((question as { questionId?: string } | undefined)?.questionId ?? ''))
+			events.push('question answered')
+			return { kind: 'answer', selectedOptionIds: ['keep'] }
+		})
+		// The question was asked, and the tool ran only after its answer.
+		expect(questions).toHaveLength(1)
+		expect(events).toEqual(['question answered', 'computer_task ran'])
+		// The kernel holds the tool to no deadline of its own: the wrapper counts it from the answer.
+		expect(task?.timeoutMs).toBe(0)
+	})
+
+	it('says before the first step that screenshots go to another provider, wherever the setting was made', async () => {
+		const both = [
+			...detected,
+			{
+				entry: {
+					id: 'openai',
+					label: 'OpenAI',
+					defaultModel: 'gpt-5.4-mini',
+					requiresApiKey: true,
+					envVars: ['OPENAI_API_KEY'],
+				},
+				source: { kind: 'env', envName: 'OPENAI_API_KEY' },
+				apiKey: 'not-a-real-key',
+				alternatives: [],
+			},
+		] as unknown as DetectedProvider[]
+		const asked: string[] = []
+		let answer = 'allow'
+		let seen: unknown
+		const session = await open_({ readComputerModel: () => 'openai/gpt-5.4-mini' }, undefined, both)
+		queryHook.run = async () => {
+			seen = await runtimeOptions.built.at(-1)?.computerOperator?.model()
+		}
+		await turn(session, async (question?: unknown) => {
+			asked.push(String((question as { question?: string } | undefined)?.question ?? ''))
+			return { kind: 'answer', selectedOptionIds: [answer] }
+		})
+		expect(asked).toHaveLength(1)
+		expect(asked[0]).toContain('Screenshots of your screen will be sent to openai')
+		expect(seen).toEqual({ provider: 'openai', model: 'gpt-5.4-mini' })
+		// A "no" keeps the steps with the conversation's provider.
+		answer = 'keep'
+		const another = await open_({ readComputerModel: () => 'openai/gpt-5.4-mini' }, undefined, both)
+		await turn(another, async () => ({ kind: 'answer', selectedOptionIds: [answer] }))
+		expect(seen).toEqual({ provider: 'anthropic', model: 'claude-opus-5' })
+	})
+
+	it('falls back through the table and then to the conversation model when the account cannot use the fast model', async () => {
+		const session = await open_({ readComputerModel: () => 'auto' })
+		let first: unknown
+		let second: unknown
+		queryHook.run = async () => {
+			const operator = runtimeOptions.built.at(-1)?.computerOperator
+			first = await operator?.onUnusable?.(
+				{ provider: 'anthropic', model: 'claude-haiku-5-5' },
+				'model: claude-haiku-5-5 not found',
+			)
+			second = await operator?.onUnusable?.(
+				{ provider: 'anthropic', model: 'claude-haiku-4-5-20251001' },
+				'403 Forbidden',
+			)
+		}
+		await turn(session)
+		// The first table id is refused: the next one is tried.
+		expect(first).toEqual({ next: { provider: 'anthropic', model: 'claude-haiku-4-5-20251001' } })
+		// Both refused: the conversation's own model, and one plain sentence about it.
+		expect(second).toMatchObject({ next: { provider: 'anthropic', model: 'claude-opus-5' } })
+		expect((second as { notice: string }).notice).toContain('could not be used with this account')
+		// It is remembered: the next message keeps computer_use on the conversation model.
+		queryHook.run = undefined
+		await turn(session)
+		expect(queryToolNames).toContain('computer_use')
+		expect(queryToolNames).not.toContain('computer_task')
 	})
 })

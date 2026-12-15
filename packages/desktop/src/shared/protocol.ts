@@ -70,6 +70,8 @@ import type {
 	DecisionModelGetResult,
 	DecisionModelTestResult,
 	DecisionModelView,
+	DecisionOfferAnswer,
+	DecisionOfferView,
 	DecisionProgressView,
 } from './decision-model-protocol.js'
 import type { PrintPage, ProjectDocument } from './document-preview-protocol.js'
@@ -1848,12 +1850,20 @@ export interface DesktopApi {
 	cancelOp?(opId: string, projectId?: string): Promise<boolean>
 	/** Which browser the engine would drive on this computer, read without launching it; null where the engine cannot say. */
 	engineBrowser?(): Promise<EngineBrowserView | null>
-	/** The Decision model section: where it runs, its points and what this computer offers; null where the engine cannot say. */
-	decisionModel?(): Promise<DecisionModelView | null>
+	/**
+	 * The Decision model section: where it runs, its points and what this computer offers; null where
+	 * the engine cannot say. `otherGpu` asks for the fuller look at this computer (on Windows it starts
+	 * PowerShell), which only a person's yes to a check should do.
+	 */
+	decisionModel?(options?: { otherGpu?: boolean }): Promise<DecisionModelView | null>
 	/** Changes where it runs, or one point's switch, and answers the new state. */
 	changeDecisionModel?(change: DecisionModelChange): Promise<DecisionModelView>
 	/** One cheap question to the chosen model; says in plain words how it went. `warm` only loads a model on this computer, with a long wait. */
 	testDecisionModel?(request?: { warm?: boolean }): Promise<DecisionModelTestResult>
+	/** Whether the offer to set up a faster decision model is due at the first computer-use step; null where the engine cannot say. */
+	decisionOffer?(sessionId?: string): Promise<DecisionOfferView | null>
+	/** Remembers the answer to that offer. */
+	answerDecisionOffer?(answer: DecisionOfferAnswer): Promise<void>
 	/** Stops a download of that model, when one is running. */
 	cancelDecisionModelGet?(id: string): Promise<boolean>
 	/** Downloads a listed model through Ollama; the engine refuses unless the person confirmed the size. */

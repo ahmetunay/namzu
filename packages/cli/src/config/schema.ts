@@ -610,6 +610,24 @@ export interface ComputerUseConfig {
 	 */
 	readonly smallScreenshots?: boolean
 	/**
+	 * Which model looks at the screen and clicks while the conversation model plans. `same` (the
+	 * default) is the conversation's own model, `auto` the provider's fast model, anything else
+	 * `provider/model` or a model of the active provider. Only the user's file and the managed file
+	 * can set it: it chooses where screen content is sent.
+	 */
+	readonly model?: string
+	/**
+	 * Once per conversation, offer the fast model when computer use is set to run on the
+	 * conversation's own model or on a large one. Default `true`.
+	 */
+	readonly suggestFastModel?: boolean
+	/**
+	 * Offer, once, to check this computer and set up a small decision model on it, the first time
+	 * computer use runs with no decision model connected. Default `true`. A project file can only
+	 * turn it off.
+	 */
+	readonly offerLocalDecision?: boolean
+	/**
 	 * Offer the computer tools (screen, mouse, keyboard on this computer) in the
 	 * terminal app and in Desktop conversations that use this computer. Default
 	 * `false`: nothing in a conversation can reach the screen until a person

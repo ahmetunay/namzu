@@ -1473,8 +1473,16 @@ export async function runCli(opts: RunCliOptions): Promise<number> {
 					readComputerScreenSignal: () =>
 						refreshTrustedProjectContext(commandCtx, cwd).config.computerUse?.screenSignal !==
 						false,
+					readComputerUseOfferLocalDecision: () =>
+						refreshTrustedProjectContext(commandCtx, cwd).config.computerUse?.offerLocalDecision !==
+						false,
 					readComputerTrail: () =>
 						refreshTrustedProjectContext(commandCtx, cwd).config.computerUse?.trail ?? 'text',
+					readComputerModel: () =>
+						refreshTrustedProjectContext(commandCtx, cwd).config.computerUse?.model,
+					readSuggestFastModel: () =>
+						refreshTrustedProjectContext(commandCtx, cwd).config.computerUse?.suggestFastModel !==
+						false,
 					...(resolvedCtx.config.progressNudge
 						? { progressNudge: resolvedCtx.config.progressNudge }
 						: {}),

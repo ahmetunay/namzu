@@ -507,6 +507,9 @@ export function appliesWhenFor(path: string): AppliesWhen {
 		path === 'computerUse.timings' ||
 		path === 'computerUse.screenSignal' ||
 		path === 'computerUse.smallScreenshots' ||
+		path === 'computerUse.model' ||
+		path === 'computerUse.suggestFastModel' ||
+		path === 'computerUse.offerLocalDecision' ||
 		path === 'computerUse.trail'
 	)
 		return 'next-turn'
@@ -2504,6 +2507,54 @@ const DECLARED: readonly SettingDescriptor[] = [
 		{
 			group: 'computer-use',
 			keywords: ['screenshots', 'jpeg', 'png', 'image quality', 'computer use'],
+			default: true,
+		},
+	),
+	d(
+		'computerUse.model',
+		'tools',
+		'Model for computer use',
+		"Which model looks at the screen and clicks. Same as the conversation uses that model for the steps too. Automatic uses the provider's fast model while the conversation model keeps planning, which is cheaper. Or name a model as provider/model. Screenshots are sent to this model.",
+		{ kind: 'model', placeholder: 'same' },
+		{
+			group: 'computer-use',
+			keywords: ['computer use', 'fast model', 'screen model', 'haiku', 'faster', 'same model'],
+			defaultText:
+				"Same as the conversation. Namzu suggests the provider's fast model once per conversation.",
+			confirm: 'Screenshots of your screen are sent to this model for the screen steps.',
+			requires: {
+				path: 'computerUse.enabled',
+				is: 'true',
+				note: 'Computer use is off, so this does nothing yet.',
+			},
+		},
+	),
+	d(
+		'computerUse.suggestFastModel',
+		'tools',
+		'Suggest a faster model',
+		'Once per conversation, at the first screen step, offer the fast model when computer use runs on the conversation model or on a large one.',
+		on,
+		{
+			group: 'computer-use',
+			keywords: ['computer use', 'fast model', 'suggest', 'hint'],
+			default: true,
+			requires: {
+				path: 'computerUse.enabled',
+				is: 'true',
+				note: 'Computer use is off, so this does nothing yet.',
+			},
+		},
+	),
+	d(
+		'computerUse.offerLocalDecision',
+		'tools',
+		'Offer a faster helper model',
+		'The first time computer use runs, offer to check this computer and set up a small helper model on it that chooses where to click without a trip to the internet. It asks once, and again after a day if you answer Not now.',
+		on,
+		{
+			group: 'computer-use',
+			keywords: ['decision model', 'local model', 'helper model', 'faster', 'computer use'],
 			default: true,
 		},
 	),

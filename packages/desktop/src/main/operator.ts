@@ -131,8 +131,10 @@ import {
 	type DecisionModelGetResult,
 	type DecisionModelTestResult,
 	type DecisionModelView,
+	type DecisionOfferView,
 	readDecisionGet,
 	readDecisionModel,
+	readDecisionOffer,
 	readDecisionProgress,
 	readDecisionTest,
 } from '../shared/decision-model-protocol.js'
@@ -2518,10 +2520,20 @@ export class Operator {
 	 * The Decision model section: where it runs, its points, and (only when the engine declares that
 	 * a model can run on this computer) what this computer offers. Null where the engine predates it.
 	 */
-	async decisionModel(): Promise<DecisionModelView | null> {
+	async decisionModel(options?: unknown): Promise<DecisionModelView | null> {
 		const client = await this.registry(false)
 		if (!client.supportsDecisionModel()) return null
-		return this.decisionView(client, await client.request('namzu/decision/read', {}, 15_000))
+		// The fuller look at this computer is asked for only by the offer's Yes, and only of an engine
+		// that knows the field (the one that makes the offer).
+		const fuller =
+			client.supportsDecisionOffer() &&
+			options !== null &&
+			typeof options === 'object' &&
+			(options as { otherGpu?: unknown }).otherGpu === true
+		return this.decisionView(
+			client,
+			await client.request('namzu/decision/read', fuller ? { otherGpu: true } : {}, 15_000),
+		)
 	}
 	private decisionView(client: RuntimeClient, answer: unknown): DecisionModelView | null {
 		const view = readDecisionModel(answer)
@@ -2589,6 +2601,30 @@ export class Operator {
 				warm ? DECISION_WARM_WAIT_MS : DECISION_TEST_WAIT_MS,
 			),
 		)
+	}
+	/**
+	 * Whether the offer at the first computer-use step is due. Null where the engine predates it, so
+	 * the app asks nothing; it is due once, and again a day after Not now.
+	 */
+	async decisionOffer(sessionId?: unknown): Promise<DecisionOfferView | null> {
+		const client = await this.registry(false)
+		if (!client.supportsDecisionOffer() || !client.supportsDecisionModel()) return null
+		return readDecisionOffer(
+			await client.request(
+				'namzu/decision/offer',
+				typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 200
+					? { sessionId }
+					: {},
+				15_000,
+			),
+		)
+	}
+	/** Remembers the answer: `later` asks again after a day, `never` does not ask again. */
+	async answerDecisionOffer(answer: unknown): Promise<void> {
+		if (answer !== 'later' && answer !== 'never') throw new Error('Invalid answer.')
+		const client = await this.registry(false)
+		if (!client.supportsDecisionOffer()) return
+		await client.request('namzu/decision/offer_answer', { answer }, 15_000)
 	}
 	private readonly decisionDownloads = new Set<string>()
 	/** Stops a download of that model; false when none was running or the engine cannot. */
