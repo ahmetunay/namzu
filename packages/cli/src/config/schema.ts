@@ -1563,6 +1563,24 @@ export type DecisionConfig =
 			/** Environment variable holding a bearer token. Keyless when unset. */
 			readonly apiKeyEnv?: string
 	  }
+	| {
+			readonly points?: DecisionPointsConfig
+			readonly provider: 'local'
+			/** Address of a server on this computer, such as `http://127.0.0.1:11434`. */
+			readonly url: string
+			/** The model name that server knows. */
+			readonly model: string
+			/**
+			 * The wire to speak: `decision` (`/v1/systemone`, for models built for decisions), `chat`
+			 * (`/v1/chat/completions`, for a general model) or `auto` (default: try the decision wire,
+			 * remember which one answered).
+			 */
+			readonly wire?: 'auto' | 'decision' | 'chat'
+			/** Milliseconds one question may take before the point falls back. Default 3000. */
+			readonly timeoutMs?: number
+			/** Environment variable holding a bearer token, for a server that wants one. */
+			readonly apiKeyEnv?: string
+	  }
 
 /** A concrete model to run on: the provider that serves it and its exact id. */
 export interface RoutingTarget {

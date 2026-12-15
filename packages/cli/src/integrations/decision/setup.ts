@@ -1,4 +1,10 @@
-import { DecisionError, readableServiceText, refusesQuestionField } from '@namzu/decision'
+import {
+	DecisionError,
+	isLocalAddress,
+	normalizeDecisionAddress,
+	readableServiceText,
+	refusesQuestionField,
+} from '@namzu/decision'
 
 import { setUserConfigValue } from '../../config/user-config.js'
 import {
@@ -14,7 +20,7 @@ import { OPENROUTER_DECISION_URL, sanitizeServiceText } from './openrouter.js'
 
 /** What the person gave the connect flow; the paste and the form steps fill it in. */
 export interface SetupDraft {
-	readonly kind: 'azure' | 'http' | 'openrouter'
+	readonly kind: 'azure' | 'http' | 'openrouter' | 'local'
 	readonly endpoint?: string
 	readonly key?: string
 	readonly deployment?: string
@@ -32,6 +38,8 @@ export type ConnectionTestResult =
 			readonly ms: number
 			/** What the test cost in USD, when the service said. */
 			readonly costUsd?: number
+			/** The server answered but returns no probabilities, so decisions stay with the rules. */
+			readonly uncalibrated?: true
 	  }
 	| {
 			readonly ok: false
@@ -116,7 +124,7 @@ export async function testDecisionConnection(
 	const timeout = (deps.startTimeout ?? realTimeout)(CONNECTION_TEST_TIMEOUT_MS)
 	const started = now()
 	try {
-		await model.yesno('ok', 'Is this a connection test?', {
+		const answer = await model.yesno('ok', 'Is this a connection test?', {
 			signal: timeout.signal,
 			criteria: 'Yes when the text is a short plain word.',
 		})
@@ -124,6 +132,7 @@ export async function testDecisionConnection(
 			ok: true,
 			ms: Math.max(0, Math.round(now() - started)),
 			...(cost.usd !== undefined ? { costUsd: cost.usd } : {}),
+			...(answer.calibrated === false ? { uncalibrated: true as const } : {}),
 		}
 	} catch (error) {
 		return {
@@ -182,6 +191,10 @@ export function draftToConnection(draft: SetupDraft): SavedConnection | undefine
 				}
 			: undefined
 	}
+	if (draft.kind === 'local') {
+		const url = draft.url ? normalizeDecisionAddress(draft.url) : undefined
+		return url && draft.model ? { provider: 'local', url, model: draft.model } : undefined
+	}
 	return draft.url
 		? { provider: 'http', url: draft.url, ...(draft.model ? { model: draft.model } : {}) }
 		: undefined
@@ -211,7 +224,23 @@ export function saveConnection(draft: SetupDraft, opts: ConnectionOptions = {}):
 	return { connection, configFile }
 }
 
+/** What a connection's questions reach: a server on this computer, or a service over the network. */
+export function decisionPrivacyNote(conn: SavedConnection): string {
+	if (conn.provider === 'local' && isThisComputer(conn.url)) {
+		return 'The decision model runs on this computer: nothing leaves it.'
+	}
+	return 'The decision model sees short excerpts of a turn, sent to the address you connected.'
+}
+
+/** Whether an address names this computer: a loopback address or `localhost`. */
+export function isThisComputer(address: string): boolean {
+	return isLocalAddress(address)
+}
+
 export function connectedNotice(result: ConnectionTestResult): string {
+	if (result.ok && result.uncalibrated) {
+		return 'Connected, but this server returns no probabilities, so decisions stay with the rules.'
+	}
 	return result.ok
 		? `Connected · ${result.ms} ms${result.costUsd === undefined ? '' : ` · test cost ${formatCost(result.costUsd)}`}`
 		: `Saved, but not connected: ${result.reason}`
