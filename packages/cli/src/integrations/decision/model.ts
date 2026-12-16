@@ -1,4 +1,5 @@
 import {
+	DecisionError,
 	type DecisionModel,
 	type DecisionProviderConfig,
 	createDecisionModel,
@@ -6,7 +7,16 @@ import {
 } from '@namzu/decision'
 import type { ToolDefinition } from '@namzu/sdk'
 import type { DecisionConfig } from '../../config/schema.js'
-import { readBoundDecisionKey } from './connection.js'
+import { readStoredApiKey } from '../credentials/index.js'
+import { readBoundDecisionKey, saveOpenAiModel } from './connection.js'
+import { OPENAI_DECISION_ADDRESS, OPENAI_KEY_ENV, OPENAI_PROVIDER_ID } from './openai.js'
+import {
+	SUBSCRIPTION_DEADLINE_MS,
+	SUBSCRIPTION_DECIDE_DEADLINE_MS,
+	type SessionSource,
+	type SubscriptionRoute,
+	sessionSubscriptionRoute,
+} from './subscription.js'
 import { type RunAz, createAzureTokenSource } from './token.js'
 
 /** What `buildDecisionProviderConfig` reads besides the config and the environment; every part is a test seam. */
@@ -19,8 +29,51 @@ export interface DecisionBuildDeps {
 	readonly readStoredKey?: (address: string) => string | null
 	readonly fetch?: typeof fetch
 	readonly now?: () => number
+	/** The key saved for the openai provider; defaults to the credential store. */
+	readonly readOpenAiKey?: () => string | null
+	/** Keeps the model id the OpenAI driver settled on; defaults to the saved connection. */
+	readonly saveModel?: (model: string) => void
 	readonly runAz?: RunAz
 	readonly findAz?: (env: NodeJS.ProcessEnv) => string | undefined
+	/** The route a subscription connection uses; default is the session's shared one on the stored plan sign-in. */
+	readonly subscriptionRoute?: SubscriptionRoute
+	/**
+	 * The session that asks, as an id or a function read at each call. A subscription route counts
+	 * its calls and keeps its pause per session; absent, the calls belong to one unnamed session.
+	 */
+	readonly sessionId?: SessionSource
+	/** The deadline of one subscription call when it is not the quick-decision default. */
+	readonly subscriptionTimeoutMs?: number
+}
+
+/** The route a subscription connection uses for the session; absent for any other connection. */
+export function subscriptionRouteFor(
+	cfg: DecisionConfig,
+	deps: DecisionBuildDeps = {},
+): SubscriptionRoute | undefined {
+	if (cfg.provider !== 'subscription') return undefined
+	return (
+		deps.subscriptionRoute ??
+		sessionSubscriptionRoute(cfg, deps.sessionId, {
+			...(cfg.model ? { savedModel: cfg.model } : {}),
+			...(cfg.maxCallsPerSession !== undefined ? { maxCalls: cfg.maxCallsPerSession } : {}),
+		})
+	)
+}
+
+/**
+ * Reads the stored sign-in and lists the plan's models when a subscription connection is made or a
+ * session starts, so the first decision does not spend its deadline on them. Nothing for any other
+ * connection, and nothing when the kill switch is set.
+ */
+export async function warmSubscriptionRoute(
+	cfg: DecisionConfig | undefined,
+	env: NodeJS.ProcessEnv,
+	deps: DecisionBuildDeps = {},
+): Promise<boolean> {
+	if (!cfg || decisionSwitchedOff(env)) return false
+	const route = subscriptionRouteFor(cfg, deps)
+	return route ? route.warm() : false
 }
 
 /**
@@ -35,7 +88,20 @@ export function buildDecisionProviderConfig(
 	env: NodeJS.ProcessEnv,
 	deps: DecisionBuildDeps = {},
 ): DecisionProviderConfig {
-	const address = cfg.provider === 'azure' ? cfg.endpoint : cfg.url
+	if (cfg.provider === 'subscription') {
+		const route = subscriptionRouteFor(cfg, deps) as SubscriptionRoute
+		return {
+			provider: 'subscription',
+			complete: route.complete,
+			timeoutMs: deps.subscriptionTimeoutMs ?? SUBSCRIPTION_DEADLINE_MS,
+		}
+	}
+	const address =
+		cfg.provider === 'azure'
+			? cfg.endpoint
+			: cfg.provider === 'openai'
+				? OPENAI_DECISION_ADDRESS
+				: cfg.url
 	const readStored = deps.readStoredKey ?? readBoundDecisionKey
 	const read = () => readStored(address)
 	// One read of the private file per run: on Windows each read proves the file private.
@@ -70,6 +136,42 @@ export function buildDecisionProviderConfig(
 							...(deps.findAz ? { findAz: deps.findAz } : {}),
 						}),
 					}),
+		}
+	}
+	if (cfg.provider === 'openai') {
+		const named = cfg.apiKeyEnv
+		const readOpenAi = deps.readOpenAiKey ?? (() => readStoredApiKey(OPENAI_PROVIDER_ID))
+		return {
+			provider: 'openai',
+			...(cfg.model !== undefined ? { model: cfg.model } : {}),
+			...(cfg.timeoutMs !== undefined ? { timeoutMs: cfg.timeoutMs } : {}),
+			...fetchPart,
+			onModelChange: (model) => {
+				try {
+					;(deps.saveModel ?? saveOpenAiModel)(model)
+				} catch {
+					// A model id that could not be saved is asked again next run; the answer is not lost.
+				}
+			},
+			// Read at each call. A named variable is the only source; otherwise the variable the
+			// openai provider reads, the key saved for it, then one saved for this connection.
+			apiKey: () => {
+				let key: string | null | undefined
+				if (named) key = env[named]
+				else {
+					key = env[OPENAI_KEY_ENV]
+					if (!key) {
+						try {
+							key = readOpenAi()
+						} catch {
+							key = null
+						}
+					}
+					if (!key) key = storedKey()
+				}
+				if (!key) throw new DecisionError('No OpenAI API key is available for the decision model')
+				return key
+			},
 		}
 	}
 	if (cfg.provider === 'local') {
@@ -129,7 +231,15 @@ export function maybeCreateDecisionTool(
 	deps: DecisionBuildDeps = {},
 ): ToolDefinition | undefined {
 	if (!cfg || decisionSwitchedOff(env)) return undefined
-	return createDecisionTool(createDecisionModel(buildDecisionProviderConfig(cfg, env, deps)))
+	const built = buildDecisionProviderConfig(cfg, env, deps)
+	// The agent is waiting on this call, so a subscription gets the longer deadline.
+	return createDecisionTool(
+		createDecisionModel(
+			built.provider === 'subscription'
+				? { ...built, timeoutMs: SUBSCRIPTION_DECIDE_DEADLINE_MS }
+				: built,
+		),
+	)
 }
 
 /**

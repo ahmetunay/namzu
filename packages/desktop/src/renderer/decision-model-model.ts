@@ -11,14 +11,20 @@ import type {
 /** The words and rules of the Decision model section, apart from the components so they are tested as data. */
 
 export const DECISION_PLACE_LABELS: Record<DecisionPlace, string> = {
+	subscription: 'Through your subscription',
 	api: 'Through an API',
 	local: 'On this computer',
 	off: 'Off',
 }
 
-/** The places to offer. "On this computer" only when the engine declared it can run a model here. */
+/**
+ * The places to offer. "Through your subscription" only when the engine declared the capability and
+ * has a signed-in subscription to list; "On this computer" only when it declared it can run a model here.
+ */
 export function availablePlaces(view: DecisionModelView): DecisionPlace[] {
-	const places: DecisionPlace[] = ['api']
+	const places: DecisionPlace[] = []
+	if (view.subscriptions && view.subscriptions.length > 0) places.push('subscription')
+	places.push('api')
 	if (view.local) places.push('local')
 	places.push('off')
 	return places
@@ -59,8 +65,12 @@ export function pointNote(mode: DecisionPointMode): string | undefined {
 		: undefined
 }
 
+/** The wire id of the keyed typed service. */
+const KEYED_KIND = 'openai' as const
+
 export const API_KIND_LABELS: Record<DecisionApiKind, string> = {
 	openrouter: 'OpenRouter',
+	[KEYED_KIND]: 'OpenAI (your API key)',
 	azure: 'Azure AI Foundry',
 	http: 'Another service, by address',
 }
@@ -98,6 +108,8 @@ export function apiDraftProblem(draft: ApiDraft): string | undefined {
 		if (!/^https?:\/\//i.test(draft.url.trim())) return 'The address starts with https://.'
 		return undefined
 	}
+	// The typed service has its own default model and reuses a key Namzu already holds, so both may stay empty.
+	if (draft.kind === 'openai') return undefined
 	if (!draft.model.trim()) return 'Enter the model name.'
 	return undefined
 }
@@ -175,12 +187,21 @@ export function sizeOf(bytes: number | undefined): string | undefined {
 }
 
 /** The line under the place choice: where questions go for the place that is selected, in plain words. */
-export function privacyLine(place: DecisionPlace): string {
+export function privacyLine(place: DecisionPlace, subscriptionPrivacy?: string): string {
+	if (place === 'subscription')
+		return (
+			subscriptionPrivacy ||
+			'Short excerpts of your chats are sent to your subscription to answer quick questions about them.'
+		)
 	if (place === 'off')
 		return 'Nothing is sent anywhere. Namzu decides these things by its own rules.'
 	if (place === 'local') return 'Nothing leaves this computer.'
 	return 'Short excerpts of a conversation are sent to the service you connect. Nothing is sent until you connect one.'
 }
+
+/** The line shown when the keyed-service option is chosen: the excerpts leave this computer. */
+export const TYPED_SERVICE_PRIVACY_LINE =
+	'Short excerpts of a turn are sent to OpenAI, using your API key.'
 
 /** The line under a model that is downloading: how far, when the engine has said. */
 export function downloadLine(

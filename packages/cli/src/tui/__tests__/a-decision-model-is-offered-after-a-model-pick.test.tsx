@@ -1,5 +1,5 @@
 /** After a model pick, the app offers a decision model once, and connects one in a few fields. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Message } from '@namzu/sdk'
@@ -33,15 +33,21 @@ const original: Preferences = {
 	subagents: { active: [] },
 	allowCapabilityMismatch: true,
 }
-const detected: readonly DetectedProvider[] = [
+/** The fixture provider: usable, but not a signed-in subscription unless a test says so. */
+const provider = (source: DetectedProvider['source']): readonly DetectedProvider[] => [
 	{
 		entry: PROVIDER_REGISTRY.codex,
-		source: { kind: 'codex-file', path: '/fixture/auth.json' },
+		source,
 		apiKey: 'fixture-token',
-		codex: { accountId: 'fixture-account', origin: 'codex-file' },
+		codex: { accountId: 'fixture-account', origin: 'stored' },
 		alternatives: [],
 	},
 ]
+const keyOnly = provider({ kind: 'env', envName: 'OPENAI_API_KEY' })
+const signedInPlan = provider({ kind: 'stored', path: '/fixture/auth.json' })
+let detected: readonly DetectedProvider[] = keyOnly
+/** The provider the fixture chat session runs on. */
+let activeProviderId = 'anthropic'
 const constructed: Array<{ prefs: Preferences; options: AgentSessionOptions }> = []
 const sent: Array<{ model: string; messages: readonly Message[]; options?: SendOptions }> = []
 const closeOld = vi.fn(async () => {})
@@ -63,6 +69,7 @@ function deferred<T>() {
 function makeSession(model: string): AgentSession {
 	return fakeAgentSession({
 		providerSummary: 'Codex',
+		providerId: activeProviderId,
 		modelSummary: model,
 		// The model listing carries no effort metadata. Only session construction
 		// reveals this menu, which deliberately differs from the old session.
@@ -126,6 +133,8 @@ beforeEach(() => {
 	closeOld.mockClear()
 	closeCandidate.mockClear()
 	candidateLevels = undefined
+	detected = keyOnly
+	activeProviderId = 'anthropic'
 	askedFor.length = 0
 	clock = Date.parse('2030-06-01T12:00:00Z')
 	activate = async (model) => makeSession(model)
@@ -138,11 +147,11 @@ afterEach(async () => {
 	removeTempDir(home)
 })
 
-async function until(screen: Screen, predicate: () => boolean, message: string) {
-	await vi.waitFor(async () => {
-		await screen.waitForRender()
-		expect(predicate(), `${message}\n${screen.viewport().join('\n')}`).toBe(true)
-	})
+// No wall-clock deadline: each pass settles the renderer's pending frame, and a screen that never
+// gets there is caught by the test's own timeout, which prints the last frame.
+async function until(screen: Screen, predicate: () => boolean, _message: string) {
+	await screen.waitForRender()
+	while (!predicate()) await screen.waitForRender()
 }
 async function shows(screen: Screen, text: string) {
 	await until(screen, () => screen.viewport().join('\n').includes(text), `Missing ${text}`)
@@ -196,6 +205,7 @@ async function open(
 		run?: (c: string, a: readonly string[]) => Promise<string | undefined>
 		machine?: Record<string, unknown>
 	},
+	test?: Record<string, unknown>,
 ) {
 	const screen = await renderToScreen(
 		<App
@@ -205,6 +215,7 @@ async function open(
 				env,
 				now: () => clock,
 				fetch: fakeServer,
+				...(test ? { test: test as never } : {}),
 				// Every fact about the computer is injected: nothing reads the host (memory, disk,
 				// processor, WSL, lspci, nvidia-smi, PowerShell), so the result is the same everywhere.
 				local: {
@@ -280,6 +291,7 @@ it('connects my own server in three fields, keeps the key out of the config, and
 	await shows(screen, 'On this computer')
 	await press(screen, '\r')
 	await shows(screen, 'My own server (HTTP)')
+	await press(screen, '\x1b[B')
 	await press(screen, '\x1b[B')
 	await press(screen, '\x1b[B')
 	await press(screen, '\r')
@@ -536,4 +548,98 @@ it('Off: saves nothing and is not asked again', async () => {
 	await shows(screen, 'The decision model is off.')
 	expect(existsSync(join(home, '.namzu', 'decision-connection.json'))).toBe(false)
 	expect(JSON.parse(readFileSync(offerFile(), 'utf8')).answer).toBe('never')
+})
+
+const PLAN_OFFER = 'Use your ChatGPT plan for quick decisions?'
+const quickPlan = {
+	subscriptionRoute: {
+		status: () => ({ state: 'ready', calls: 0 }) as const,
+		warm: async () => true,
+		complete: async () => ({
+			text: JSON.stringify({ answers: { q1: { answer: 'yes', confidence: 'high' } } }),
+		}),
+	},
+}
+const brokenPlan = {
+	subscriptionRoute: {
+		status: () => ({ state: 'ready', calls: 0 }) as const,
+		warm: async () => false,
+		complete: async (): Promise<never> => {
+			throw Object.assign(new Error('raw provider text acct_999'), { status: 500 })
+		},
+	},
+}
+
+it('after a model pick with a ChatGPT plan signed in, asks about the plan and connects it on Yes', async () => {
+	detected = signedInPlan
+	const screen = await open(100, 'Type a message', {}, undefined, quickPlan)
+	await pickModel(screen, NEXT, 2)
+	await shows(screen, PLAN_OFFER)
+	expect(screen.viewport().join('\n')).not.toContain(OFFER)
+	await press(screen, '\r')
+	await shows(screen, 'Connected · answered in')
+	expect(
+		JSON.parse(readFileSync(join(home, '.namzu', 'decision-connection.json'), 'utf8')),
+	).toEqual({
+		provider: 'subscription',
+		route: 'codex',
+	})
+	await submit(screen, '/status')
+	await shows(screen, 'Decision model: your ChatGPT plan')
+})
+
+it('connects without asking when the chat already runs on the plan, memory only recording', async () => {
+	detected = signedInPlan
+	activeProviderId = 'codex'
+	const screen = await open(100, 'Type a message', {}, undefined, quickPlan)
+	await pickModel(screen, NEXT, 2)
+	await shows(screen, 'Connected · answered in')
+	expect(screen.viewport().join('\n')).not.toContain(PLAN_OFFER)
+	expect(readFileSync(join(home, '.namzu', 'config.yaml'), 'utf8')).toMatch(/memory: shadow/)
+})
+
+it('says what is sent before the first call when it connects without asking', async () => {
+	detected = signedInPlan
+	activeProviderId = 'codex'
+	const screen = await open(100, 'Type a message', {}, undefined, quickPlan)
+	await pickModel(screen, NEXT, 2)
+	await shows(screen, 'Connected · answered in')
+	const text = screen.viewport().join('\n')
+	const said = text.indexOf(
+		'Short excerpts of your chats are sent to your ChatGPT plan to answer quick',
+	)
+	expect(said).toBeGreaterThan(-1)
+	expect(said).toBeLessThan(text.indexOf('Connected · answered in'))
+	// Said once, not again after the connection.
+	expect(text.split('Short excerpts of your chats are sent').length).toBe(2)
+})
+
+it('saves nothing when the plan does not answer the test, and shows no raw provider text', async () => {
+	detected = signedInPlan
+	activeProviderId = 'codex'
+	const screen = await open(100, 'Type a message', {}, undefined, brokenPlan)
+	await pickModel(screen, NEXT, 2)
+	await shows(screen, 'Not connected')
+	const text = screen.viewport().join('\n')
+	expect(text).not.toContain('acct_999')
+	expect(text).not.toContain('raw provider text')
+	const config = join(home, '.namzu', 'config.yaml')
+	expect(existsSync(config) ? readFileSync(config, 'utf8') : '').not.toMatch(/subscription/)
+})
+
+it('the place choice lists "Through your ChatGPT plan" first only when it is signed in', async () => {
+	chooseConnectAtStart()
+	const without = await open(100, 'Where should the decision model run?')
+	expect(without.viewport().join('\n')).not.toContain('Through your ChatGPT plan')
+	await press(without, '\x1b')
+	await without.unmount()
+	screens.pop()
+	rmSync(offerFile(), { force: true })
+	detected = signedInPlan
+	const withPlan = await open(100, 'Where should the decision model run?', {}, undefined, quickPlan)
+	const text = withPlan.viewport().join('\n')
+	expect(text.indexOf('Through your ChatGPT plan')).toBeGreaterThan(-1)
+	expect(text.indexOf('Through your ChatGPT plan')).toBeLessThan(text.indexOf('Through an API'))
+	await press(withPlan, '\r')
+	await shows(withPlan, 'Connected · answered in')
 })

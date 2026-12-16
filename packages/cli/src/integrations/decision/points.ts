@@ -21,9 +21,15 @@
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { DecisionModel } from '@namzu/decision'
+import {
+	type DecisionCalibration,
+	type DecisionModel,
+	OPENAI_DEFAULT_TIMEOUT_MS,
+	SELF_REPORTED_P,
+} from '@namzu/decision'
 import type { DecisionPointId, DecisionPointMode } from '../../config/schema.js'
 import { namzuHomePath } from '../state/home.js'
+import { SUBSCRIPTION_DEADLINE_MS } from './subscription.js'
 
 /** One line of the decision log. */
 export interface DecisionLogEntry {
@@ -46,6 +52,8 @@ export interface DecisionLogEntry {
 	readonly agreed?: boolean
 	/** For a choice: how many options were put to the model. */
 	readonly options?: number
+	/** How the probability was made, when the model said: from token probabilities or a named confidence. */
+	readonly calibrated?: 'logprobs' | 'self-reported'
 }
 
 export interface DecisionQuestion {
@@ -80,6 +88,12 @@ export interface DecisionRanking {
 
 export interface DecisionPointsOptions {
 	readonly model: DecisionModel | undefined
+	/**
+	 * The provider the model comes from. A model reached through a subscription answers in about a
+	 * second and is told to the person as quick decisions, so `pick`, which waits on it for every
+	 * click, never asks it.
+	 */
+	readonly provider?: string
 	readonly modes: Readonly<Partial<Record<DecisionPointId, DecisionPointMode>>> | undefined
 	readonly timeoutMs?: number
 	readonly now?: () => number
@@ -120,16 +134,75 @@ export function defaultPointMode(point: DecisionPointId): DecisionPointMode {
 	return point === 'pick' || point === 'goal' ? 'on' : 'off'
 }
 
+/**
+ * Whether a point may act on an answer whose confidence the model named itself (`self-reported`).
+ * A point that can only miss a chime, withdraw a suggestion or end a goal check may, and only on
+ * the `high` bucket; `memory` keeps a memory out of the store, so it acts on measured answers only.
+ */
+export const ACTS_ON_SELF_REPORTED: Readonly<Record<DecisionPointId, boolean>> = {
+	notify: true,
+	skill: true,
+	goal: true,
+	memory: false,
+	pick: false,
+}
+
+/** The points that are never asked of a model reached through a subscription. */
+export const NOT_ASKED_OF_SUBSCRIPTION: readonly DecisionPointId[] = ['pick']
+
+/** The answers of a model that named its own confidence are acted on only at the top bucket, either way. */
+export function selfReportedIsHigh(p: number): boolean {
+	return p >= SELF_REPORTED_P.high - 1e-9 || p <= 1 - SELF_REPORTED_P.high + 1e-9
+}
+
+/** Whether an answer of this calibration may act at this point: measured answers always, a named confidence only where the point allows it and only at `high`. */
+export function mayAct(
+	point: DecisionPointId,
+	calibrated: DecisionCalibration | undefined,
+	p: number,
+): boolean {
+	if (calibrated === false) return false
+	if (calibrated !== 'self-reported') return true
+	return ACTS_ON_SELF_REPORTED[point] && selfReportedIsHigh(p)
+}
+
 const DEFAULT_TIMEOUT_MS = 1_500
+
+/**
+ * How long a point waits for the model of this provider. A typed service answers in well under two
+ * seconds; the plan route reads a token, may list models and then asks a general model, so it gets
+ * its own deadline (the driver's), not the typed one.
+ */
+export function decisionPointTimeoutMs(provider: string | undefined): number {
+	if (provider === 'subscription') return SUBSCRIPTION_DEADLINE_MS
+	// The typed Decisions driver carries its own deadline; a shorter point timeout would cut it off.
+	if (provider === 'openai') return OPENAI_DEFAULT_TIMEOUT_MS
+	return DEFAULT_TIMEOUT_MS
+}
+
+/**
+ * A call that could only be recorded, never acted on, is not sent through a subscription: `memory`
+ * names a confidence itself there and never acts on it, so shadow mode would send text for nothing.
+ */
+function sendsNothing(
+	provider: string | undefined,
+	point: DecisionPointId,
+	mode: DecisionPointMode,
+): boolean {
+	return provider === 'subscription' && point === 'memory' && mode === 'shadow'
+}
 const LOG_ROTATE_BYTES = 1_000_000
 
 export function createDecisionPoints(options: DecisionPointsOptions): DecisionPoints {
 	const { model } = options
 	const now = options.now ?? Date.now
-	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+	const timeoutMs = options.timeoutMs ?? decisionPointTimeoutMs(options.provider)
 	const log = options.log ?? appendDecisionLog
 	const mode = (point: DecisionPointId): DecisionPointMode =>
-		model === undefined ? 'off' : (options.modes?.[point] ?? defaultPointMode(point))
+		model === undefined ||
+		(options.provider === 'subscription' && NOT_ASKED_OF_SUBSCRIPTION.includes(point))
+			? 'off'
+			: (options.modes?.[point] ?? defaultPointMode(point))
 
 	/** Runs one call to the model inside the timeout and the caller's signal. Never throws. */
 	const timed = async <T>(
@@ -145,8 +218,9 @@ export function createDecisionPoints(options: DecisionPointsOptions): DecisionPo
 		try {
 			const timedOut = new Promise<never>((_, reject) => {
 				timer = setTimeout(() => {
-					controller.abort()
+					// Say it timed out first: aborting settles the model's own call, which would otherwise win the race.
 					reject(new Error('timeout'))
+					controller.abort()
 				}, timeoutMs)
 			})
 			const value = await Promise.race([exec(model, controller.signal), timedOut])
@@ -173,6 +247,7 @@ export function createDecisionPoints(options: DecisionPointsOptions): DecisionPo
 		async ask(question, signal) {
 			const current = mode(question.point)
 			if (current === 'off' || model === undefined) return undefined
+			if (sendsNothing(options.provider, question.point, current)) return undefined
 			const startedAt = now()
 			const called = await timed(
 				(m, s) =>
@@ -185,6 +260,7 @@ export function createDecisionPoints(options: DecisionPointsOptions): DecisionPo
 			)
 			let p: number | undefined = called.value?.p
 			let outcome = called.outcome
+			const calibration = measuredBy(called.value?.calibrated)
 			if (outcome === 'answered' && called.value?.calibrated === false) {
 				// A fixed stand-in is not a measurement: the rule keeps the decision.
 				p = undefined
@@ -206,12 +282,16 @@ export function createDecisionPoints(options: DecisionPointsOptions): DecisionPo
 				latencyMs: Math.max(0, now() - startedAt),
 				outcome,
 				chars: question.state.length,
+				...(calibration ? { calibrated: calibration } : {}),
 			})
+			// A named confidence is recorded in every mode, but acts only where the point allows it.
+			if (p !== undefined && !mayAct(question.point, called.value?.calibrated, p)) return undefined
 			return current === 'on' ? p : undefined
 		},
 		async choose(question, signal) {
 			const current = mode(question.point)
 			if (current === 'off' || model === undefined) return undefined
+			if (sendsNothing(options.provider, question.point, current)) return undefined
 			if (question.options.length < 2 || question.options.length > 255) return undefined
 			const startedAt = now()
 			const called = await timed(
@@ -246,10 +326,20 @@ export function createDecisionPoints(options: DecisionPointsOptions): DecisionPo
 				chars: question.state.length,
 				options: question.options.length,
 				...(top && question.chosen !== undefined ? { agreed: top.option === question.chosen } : {}),
+				...(measuredBy(called.value?.calibrated)
+					? { calibrated: measuredBy(called.value?.calibrated) }
+					: {}),
 			})
+			if (top && !mayAct(question.point, called.value?.calibrated, top.p)) return undefined
 			return current === 'on' ? ranking : undefined
 		},
 	}
+}
+
+function measuredBy(
+	calibrated: DecisionCalibration | undefined,
+): 'logprobs' | 'self-reported' | undefined {
+	return calibrated === 'logprobs' || calibrated === 'self-reported' ? calibrated : undefined
 }
 
 /** The options sorted by the probability the model gave them; undefined when it gave none usable. */

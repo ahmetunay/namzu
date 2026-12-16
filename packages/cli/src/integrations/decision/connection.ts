@@ -13,8 +13,17 @@ import {
 import { clearStoredApiKey, readStoredApiKey, writeStoredApiKey } from '../credentials/index.js'
 import { resolveNamzuHome } from '../state/home.js'
 import { LOCAL_SERVERS } from './local-setup.js'
+import { OPENAI_DECISION_ADDRESS } from './openai.js'
 import { OPENROUTER_DECISION_URL } from './openrouter.js'
 import { defaultPointMode } from './points.js'
+import {
+	SUBSCRIPTION_STATUS_LABEL,
+	type SubscriptionRouteId,
+	isSubscriptionRouteId,
+	subscriptionPausedLine,
+	subscriptionPlaceLabel,
+	subscriptionRouteStatus,
+} from './subscription.js'
 
 /**
  * The decision model a person connected from the terminal.
@@ -42,6 +51,19 @@ export const DEFAULT_CONNECTED_POINTS: DecisionPointsConfig = {
 }
 
 /** One line saying which points act as soon as a model is connected and which only record. */
+/**
+ * The points a connection through a subscription starts with. Short excerpts go to a plan the person
+ * pays for, so only the low-stakes points act (and only on a confident answer); `memory` records, and
+ * `pick` is not asked at all: a click cannot wait for a plan call.
+ */
+export const SUBSCRIPTION_CONNECTED_POINTS: DecisionPointsConfig = {
+	notify: 'on',
+	memory: 'shadow',
+	skill: 'on',
+	goal: 'on',
+	pick: 'off',
+}
+
 export function connectedPointsNotice(
 	points: DecisionPointsConfig = DEFAULT_CONNECTED_POINTS,
 ): string {
@@ -66,6 +88,12 @@ export function connectedPointsNotice(
 }
 
 export type SavedConnection =
+	| {
+			readonly provider: 'subscription'
+			readonly route: SubscriptionRouteId
+			readonly model?: string
+			readonly maxCallsPerSession?: number
+	  }
 	| { readonly provider: 'azure'; readonly endpoint: string; readonly deployment: string }
 	| {
 			readonly provider: 'http'
@@ -81,6 +109,12 @@ export type SavedConnection =
 			readonly wire?: 'auto' | 'decision' | 'chat'
 			readonly timeoutMs?: number
 			readonly apiKeyEnv?: string
+	  }
+	| {
+			readonly provider: 'openai'
+			readonly model?: string
+			readonly apiKeyEnv?: string
+			readonly timeoutMs?: number
 	  }
 
 export interface ConnectionOptions {
@@ -117,6 +151,28 @@ export function readConnection(opts: ConnectionOptions = {}): SavedConnection | 
 				...(typeof parsed.model === 'string' && parsed.model ? { model: parsed.model } : {}),
 				...(typeof parsed.apiKeyEnv === 'string' && parsed.apiKeyEnv
 					? { apiKeyEnv: parsed.apiKeyEnv }
+					: {}),
+			}
+		}
+		if (parsed.provider === 'subscription' && isSubscriptionRouteId(parsed.route)) {
+			return {
+				provider: 'subscription',
+				route: parsed.route,
+				...(typeof parsed.model === 'string' && parsed.model ? { model: parsed.model } : {}),
+				...(typeof parsed.maxCallsPerSession === 'number' && parsed.maxCallsPerSession > 0
+					? { maxCallsPerSession: parsed.maxCallsPerSession }
+					: {}),
+			}
+		}
+		if (parsed.provider === 'openai') {
+			return {
+				provider: 'openai',
+				...(typeof parsed.model === 'string' && parsed.model ? { model: parsed.model } : {}),
+				...(typeof parsed.apiKeyEnv === 'string' && parsed.apiKeyEnv
+					? { apiKeyEnv: parsed.apiKeyEnv }
+					: {}),
+				...(typeof parsed.timeoutMs === 'number' && parsed.timeoutMs > 0
+					? { timeoutMs: parsed.timeoutMs }
 					: {}),
 			}
 		}
@@ -166,9 +222,21 @@ export function writeConnection(conn: SavedConnection, opts: ConnectionOptions =
 /** The `decision` block for a connection, with the points the person starts on. */
 export function connectionToBlock(
 	conn: SavedConnection,
-	points: DecisionPointsConfig = DEFAULT_CONNECTED_POINTS,
+	points: DecisionPointsConfig = conn.provider === 'subscription'
+		? SUBSCRIPTION_CONNECTED_POINTS
+		: DEFAULT_CONNECTED_POINTS,
 ): DecisionConfig {
 	return { ...conn, points }
+}
+
+/**
+ * Keep the model id an OpenAI connection settled on (the other known id answered), so the next
+ * run asks it first. Changes nothing when no OpenAI connection is saved.
+ */
+export function saveOpenAiModel(model: string, opts: ConnectionOptions = {}): void {
+	const conn = readConnection(opts)
+	if (conn?.provider !== 'openai' || conn.model === model) return
+	writeConnection({ ...conn, model }, opts)
 }
 
 export function saveDecisionKey(key: string, opts: ConnectionOptions = {}): string {
@@ -189,6 +257,8 @@ export function clearDecisionKey(opts: ConnectionOptions = {}): void {
 
 /** The address a saved key belongs to: the endpoint of an azure connection, the url of an http one. */
 export function connectionAddress(conn: SavedConnection): string {
+	if (conn.provider === 'subscription') return `subscription:${conn.route}`
+	if (conn.provider === 'openai') return OPENAI_DECISION_ADDRESS
 	return conn.provider === 'azure' ? conn.endpoint : conn.url
 }
 
@@ -344,7 +414,11 @@ export function shouldOfferComputerUseDecision(input: {
 
 /** Where a connection runs and which model, in plain words: `On this computer: kev:4b (Ollama)`. */
 export function decisionPlaceLabel(conn: DecisionConfig): string {
+	if (conn.provider === 'subscription') return subscriptionPlaceLabel(conn.route)
 	if (conn.provider === 'azure') return `Through an API: Azure AI Foundry (${conn.deployment})`
+	if (conn.provider === 'openai') {
+		return `Through an API: OpenAI (your API key)${conn.model ? ` (${conn.model})` : ''}`
+	}
 	if (conn.provider === 'local') {
 		const port = hostPort(conn.url)
 		const runtime = LOCAL_SERVERS.find((spec) => String(spec.port) === port)?.label
@@ -378,6 +452,8 @@ export function decisionStatusLine(input: {
 	readonly config: DecisionConfig | undefined
 	readonly connected: boolean
 	readonly env: NodeJS.ProcessEnv
+	/** The session whose subscription calls are counted; a pause is shown for this session only. */
+	readonly sessionId?: string
 }): string {
 	if (input.env.NAMZU_NO_DECISION === '1') return 'Off (NAMZU_NO_DECISION)'
 	if (!input.config && !input.connected) return 'Not connected'
@@ -388,5 +464,9 @@ export function decisionStatusLine(input: {
 		.filter(([, mode]) => mode !== 'off')
 		.map(([name, mode]) => `${name} ${mode}`)
 	const place = input.config ? ` · ${decisionPlaceLabel(input.config)}` : ''
+	if (input.config?.provider === 'subscription') {
+		const paused = subscriptionPausedLine(subscriptionRouteStatus(input.config, input.sessionId))
+		return `Connected · ${SUBSCRIPTION_STATUS_LABEL}${named.length > 0 ? ` · ${named.join(', ')}` : ' · no point is on'}${paused ? ` · ${paused}` : ''}`
+	}
 	return `Connected${place}${named.length > 0 ? ` · ${named.join(', ')}` : ' · no point is on'}`
 }

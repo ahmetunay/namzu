@@ -9,6 +9,7 @@ import {
 	DECISION_PLACE_LABELS,
 	DECISION_POINT_ROWS,
 	EMPTY_API_DRAFT,
+	TYPED_SERVICE_PRIVACY_LINE,
 	apiDraftChange,
 	apiDraftProblem,
 	availablePlaces,
@@ -75,7 +76,12 @@ function DecisionModelRows({
 								{view.connection.label}
 							</p>
 						)}
-						<p className="settings-note">{privacyLine(place)}</p>
+						{view.connection?.paused && place === view.place && (
+							<p className="settings-note" data-paused>
+								{view.connection.paused}
+							</p>
+						)}
+						<p className="settings-note">{privacyLine(place, view.subscriptions?.[0]?.privacy)}</p>
 						{view.switchedOff && (
 							<p className="settings-note">
 								NAMZU_NO_DECISION is set for this engine, so no question is asked until it is
@@ -120,6 +126,7 @@ function DecisionModelRows({
 					)}
 				</Row>
 			)}
+			{place === 'subscription' && <SubscriptionRows view={view} control={control} />}
 			{place === 'api' && <ApiRows view={view} control={control} />}
 			{place === 'local' && view.local && <LocalRows view={view} control={control} />}
 			{control.error && (
@@ -157,6 +164,55 @@ function DecisionModelRows({
 	)
 }
 
+function SubscriptionRows({
+	view,
+	control,
+}: { view: DecisionModelView; control: DecisionModelControls }) {
+	const found = view.subscriptions ?? []
+	return (
+		<Row
+			id="decision-subscription"
+			label="Your subscriptions"
+			description="Small calls, no extra key, no download."
+			stacked
+			below={
+				<ul className="decision-models" aria-label="Your subscriptions">
+					{found.map((item) => {
+						const inUse =
+							view.place === 'subscription' &&
+							view.connection?.address === `subscription:${item.route}`
+						return (
+							<li key={item.route} className="decision-model" data-subscription={item.route}>
+								<div className="decision-model-copy">
+									<span className="decision-model-name">{item.label}</span>
+									{item.privacy && <span className="decision-model-detail">{item.privacy}</span>}
+								</div>
+								<span className="decision-model-action">
+									{inUse ? (
+										<span className="decision-mark">In use</span>
+									) : (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={control.busy}
+											onClick={() =>
+												void control.change({ place: 'subscription', route: item.route })
+											}
+										>
+											Use
+										</Button>
+									)}
+								</span>
+							</li>
+						)
+					})}
+				</ul>
+			}
+		/>
+	)
+}
+
 function toneOf(control: DecisionModelControls): 'good' | 'note' | 'bad' | undefined {
 	if (!control.test || control.testing) return undefined
 	if (!control.test.ok) return 'bad'
@@ -167,7 +223,10 @@ function PointRows({ view, control }: { view: DecisionModelView; control: Decisi
 	return (
 		<>
 			<h3 className="decision-subheading">What it helps with</h3>
-			{DECISION_POINT_ROWS.map((point) => {
+			{DECISION_POINT_ROWS.filter(
+				// A click cannot wait for a call to a subscription, so that point is never asked there.
+				(point) => !(point.id === 'pick' && view.place === 'subscription'),
+			).map((point) => {
 				const mode = view.points[point.id]
 				return (
 					<Row
@@ -190,8 +249,17 @@ function PointRows({ view, control }: { view: DecisionModelView; control: Decisi
 	)
 }
 
-function ApiRows({ view, control }: { view: DecisionModelView; control: DecisionModelControls }) {
-	const [draft, setDraft] = useState<ApiDraft>(EMPTY_API_DRAFT)
+export function ApiRows({
+	view,
+	control,
+	initialDraft,
+}: {
+	view: DecisionModelView
+	control: DecisionModelControls
+	/** The service shown first; the first service by default. */
+	initialDraft?: Partial<ApiDraft>
+}) {
+	const [draft, setDraft] = useState<ApiDraft>({ ...EMPTY_API_DRAFT, ...initialDraft })
 	const [shown, setShown] = useState(false)
 	const set = (patch: Partial<ApiDraft>) => {
 		setDraft((current) => ({ ...current, ...patch }))
@@ -262,14 +330,21 @@ function ApiRows({ view, control }: { view: DecisionModelView; control: Decision
 					)}
 					{draft.kind !== 'azure' && (
 						<TextField
-							label="Model"
+							label={draft.kind === 'openai' ? 'Model (optional)' : 'Model'}
 							value={draft.model}
 							disabled={control.busy}
 							onChange={(model) => set({ model })}
 						/>
 					)}
+					{draft.kind === 'openai' && <p className="settings-note">{TYPED_SERVICE_PRIVACY_LINE}</p>}
 					<TextField
-						label={draft.kind === 'azure' ? 'Key (optional, a sign-in works too)' : 'Key'}
+						label={
+							draft.kind === 'azure'
+								? 'Key (optional, a sign-in works too)'
+								: draft.kind === 'openai'
+									? 'API key (optional, one Namzu already has is reused)'
+									: 'Key'
+						}
 						value={draft.key}
 						secret
 						disabled={control.busy}

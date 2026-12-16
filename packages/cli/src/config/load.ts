@@ -3307,7 +3307,57 @@ const CONFIG_READERS: ConfigReaders = {
 				...(apiKeyEnv !== undefined ? { apiKeyEnv } : {}),
 			}
 		}
-		return invalidConfigValue(context, ['provider'], 'must be "azure", "http" or "local"')
+		if (raw.provider === 'subscription') {
+			allow(['provider', 'route', 'model', 'maxCallsPerSession', 'points'], 'subscription')
+			if (raw.route !== 'codex') {
+				return invalidConfigValue(context, ['route'], 'must be "codex" (the ChatGPT plan)')
+			}
+			const model = optionalString('model')
+			const calls = raw.maxCallsPerSession
+			if (
+				calls !== undefined &&
+				!(typeof calls === 'number' && Number.isInteger(calls) && calls > 0)
+			) {
+				return invalidConfigValue(
+					context,
+					['maxCallsPerSession'],
+					'must be a positive whole number',
+				)
+			}
+			const points = readPoints()
+			return {
+				...(points !== undefined ? { points } : {}),
+				provider: 'subscription' as const,
+				route: 'codex' as const,
+				...(model !== undefined ? { model } : {}),
+				...(calls !== undefined ? { maxCallsPerSession: calls as number } : {}),
+			}
+		}
+		if (raw.provider === 'openai') {
+			allow(['provider', 'model', 'apiKeyEnv', 'timeoutMs', 'points'], 'openai')
+			const model = optionalString('model')
+			const apiKeyEnv = optionalString('apiKeyEnv')
+			const timeoutMs = raw.timeoutMs
+			if (
+				timeoutMs !== undefined &&
+				!(typeof timeoutMs === 'number' && Number.isInteger(timeoutMs) && timeoutMs > 0)
+			) {
+				return invalidConfigValue(context, ['timeoutMs'], 'must be a positive whole number')
+			}
+			const points = readPoints()
+			return {
+				...(points !== undefined ? { points } : {}),
+				provider: 'openai' as const,
+				...(model !== undefined ? { model } : {}),
+				...(timeoutMs !== undefined ? { timeoutMs: timeoutMs as number } : {}),
+				...(apiKeyEnv !== undefined ? { apiKeyEnv } : {}),
+			}
+		}
+		return invalidConfigValue(
+			context,
+			['provider'],
+			'must be "azure", "http", "local", "subscription" or "openai"',
+		)
 	},
 	model: (v, context) => {
 		if (v === 'auto') return 'auto' as const

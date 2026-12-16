@@ -125,9 +125,12 @@ it('passes only known fields of a change and reads the test in plain words', asy
 		key: 'fake-value',
 		extra: 'dropped',
 	})
+	await owner.changeDecisionModel({ place: 'api', kind: 'openai' })
 	await expect(owner.changeDecisionModel({ place: 'nowhere' })).rejects.toThrow('Invalid')
 	const set = (await requests()).find((request) => request.method === 'namzu/decision/set')
 	expect(set?.params).toEqual({ place: 'api', kind: 'openrouter', model: 'm', key: 'fake-value' })
+	const sets = (await requests()).filter((request) => request.method === 'namzu/decision/set')
+	expect(sets[1]?.params).toEqual({ place: 'api', kind: 'openai' })
 	const result = await owner.testDecisionModel()
 	expect(result.ok).toBe(true)
 	expect(result.uncalibrated).toBe(true)
@@ -343,4 +346,60 @@ it('passes the "Use it" choice to the setup check, and nothing the page did not 
 		{ recipe: 'decision-local', model: 'kev-4b', use: true },
 		{ recipe: 'decision-local', model: 'kev-4b' },
 	])
+})
+
+const WITH_PLAN = {
+	...ANSWER,
+	subscriptions: [{ route: 'codex', label: 'ChatGPT plan', privacy: 'Sent to your plan.' }],
+}
+
+it('offers a subscription only when the engine declares it can run decisions through one', async () => {
+	const without = await setup({ FIXTURE_DECISION: JSON.stringify(WITH_PLAN) })
+	expect((await without.owner.decisionModel())?.subscriptions).toBeUndefined()
+	const declared = await setup({
+		FIXTURE_DECISION: JSON.stringify(WITH_PLAN),
+		FIXTURE_DECISION_SUBSCRIPTION: '1',
+	})
+	expect((await declared.owner.decisionModel())?.subscriptions).toEqual([
+		{ route: 'codex', label: 'ChatGPT plan', privacy: 'Sent to your plan.' },
+	])
+})
+
+it('sends a subscription change only for the one route, and only to an engine that declared it', async () => {
+	const declared = await setup({
+		FIXTURE_DECISION: JSON.stringify(WITH_PLAN),
+		FIXTURE_DECISION_SUBSCRIPTION: '1',
+	})
+	await declared.owner.changeDecisionModel({ place: 'subscription', route: 'codex', extra: 'x' })
+	const sent = (await declared.requests()).filter(
+		(request) => request.method === 'namzu/decision/set',
+	)
+	expect(sent.at(-1)?.params).toEqual({ place: 'subscription', route: 'codex' })
+	await expect(
+		declared.owner.changeDecisionModel({ place: 'subscription', route: 'anthropic' }),
+	).rejects.toThrow('Invalid decision model change.')
+	const old = await setup({ FIXTURE_DECISION: JSON.stringify(WITH_PLAN) })
+	await expect(
+		old.owner.changeDecisionModel({ place: 'subscription', route: 'codex' }),
+	).rejects.toThrow('Invalid decision model change.')
+})
+
+it('asks about the conversation in front, so a pause is shown for that one, only of an engine that declared the subscription capability', async () => {
+	const declared = await setup({
+		FIXTURE_DECISION: JSON.stringify(WITH_PLAN),
+		FIXTURE_DECISION_SUBSCRIPTION: '1',
+	})
+	await declared.owner.decisionModel({ sessionId: 'session-9', extra: 'x' })
+	await declared.owner.decisionModel({ sessionId: 42 })
+	const reads = (await declared.requests()).filter(
+		(request) => request.method === 'namzu/decision/read',
+	)
+	expect(reads.at(-2)?.params).toEqual({ sessionId: 'session-9' })
+	expect(reads.at(-1)?.params).toEqual({})
+	const old = await setup({ FIXTURE_DECISION: JSON.stringify(WITH_PLAN) })
+	await old.owner.decisionModel({ sessionId: 'session-9' })
+	const oldReads = (await old.requests()).filter(
+		(request) => request.method === 'namzu/decision/read',
+	)
+	expect(oldReads.at(-1)?.params).toEqual({})
 })

@@ -182,7 +182,6 @@ import {
 } from '../integrations/clipboard/copy.js'
 import { claimSetupPrompt } from '../integrations/computer-use/setup-prompt.js'
 import {
-	connectedPointsNotice,
 	connectionToBlock,
 	decisionStatusLine,
 	readBoundDecisionKey,
@@ -210,6 +209,7 @@ import {
 } from '../integrations/decision/machine-profile.js'
 import { maybeCreateDecisionModel } from '../integrations/decision/model.js'
 import { notifyWorthyQuestion } from '../integrations/decision/notify.js'
+import { findOpenAiKey, keyReuseNotice } from '../integrations/decision/openai.js'
 import {
 	type OpenRouterDecisionModel,
 	decisionModelOptions,
@@ -223,6 +223,7 @@ import {
 	createDecisionPoints,
 	verdictOf,
 } from '../integrations/decision/points.js'
+import { connectsWithoutAsking, planDecisionRoute } from '../integrations/decision/route-order.js'
 import {
 	type SetupReadView,
 	buildSetupStart,
@@ -233,14 +234,19 @@ import {
 import {
 	type ConnectionTestDeps,
 	type SetupDraft,
-	connectedNotice,
 	decisionPrivacyNote,
+	draftToConnection,
 	listAzureDeployments,
 	saveConnection,
 	testDecisionConnection,
 	warmDecisionConnection,
 } from '../integrations/decision/setup.js'
 import { skillProposalStands } from '../integrations/decision/skill.js'
+import {
+	type SubscriptionRouteId as DecisionSubscriptionRoute,
+	resetSharedSubscriptionRoutes,
+	signedInDecisionSubscriptions,
+} from '../integrations/decision/subscription.js'
 import {
 	type PullRequestFilter,
 	type PullRequestLink,
@@ -682,9 +688,7 @@ import {
 	DECISION_LOCAL_TITLE,
 	DECISION_OFF_NOTICE,
 	DECISION_PULL_VALUES,
-	DECISION_WHERE_OPTIONS,
 	DECISION_WHERE_TITLE,
-	DECISION_WHERE_VALUES,
 	type LocalCandidate,
 	type LocalChoices,
 	buildLocalChoices,
@@ -700,9 +704,19 @@ import {
 	type DecisionAdvance,
 	type DecisionStep,
 	advanceDecisionFlow,
+	connectedMessages,
 	decisionPrompt,
+	startKeyedService,
 	startOpenRouter,
 } from './decision-setup-flow.js'
+import {
+	SUBSCRIPTION_OFFER_OPTIONS,
+	SUBSCRIPTION_OFFER_VALUES,
+	createPrivacyLineGate,
+	decisionWhereChoices,
+	subscriptionFromValue,
+	subscriptionOfferWording,
+} from './decision-subscription-flow.js'
 import { isSessionPlanPath } from './display-path.js'
 import { type EditablePrompt, editablePrompts } from './edit-prompts.js'
 import { type EditorMode, describeEditorMode, saveEditorMode } from './editor-mode.js'
@@ -2281,6 +2295,8 @@ function AppBody({
 	// and settled history again when the picker closes.
 	const [transcriptOwned, setTranscriptOwned] = useState(false)
 	const [detected, setDetected] = useState<readonly DetectedProvider[]>([])
+	const detectedRef = useRef<readonly DetectedProvider[]>([])
+	detectedRef.current = detected
 	const [currentProvider, setCurrentProvider] = useState<ProviderId | null>(null)
 	/**
 	 * The provider the picker offers to take a credential FOR, set only when this
@@ -3085,6 +3101,15 @@ function AppBody({
 	const cuOfferMadeRef = useRef(false)
 	/** Which record the current decision flow answers to: the model pick's, or the computer-use offer's. */
 	const decisionRecordRef = useRef<'pick' | 'computer-use'>('pick')
+	// The subscription the open offer would connect, when it is the "through your plan" offer.
+	const decisionOfferRouteRef = useRef<DecisionSubscriptionRoute | null>(null)
+	// Whether the privacy line of the subscription was already said at the offer, so it is not said twice.
+	const decisionPrivacyGateRef = useRef(createPrivacyLineGate())
+	// The conversation whose decision calls are counted; read at each call, since a window can move between them.
+	const decisionSessionId = useCallback(() => {
+		const id = scopeRef.current?.sessionId
+		return id === undefined ? undefined : String(id)
+	}, [])
 	const decisionStartCheckedRef = useRef(false)
 	const decisionChooseRef = useRef<
 		| ((
@@ -7393,7 +7418,8 @@ function AppBody({
 	const decisionPointsRef = useRef<DecisionPoints | null>(null)
 	if (decisionPointsRef.current === null) {
 		decisionPointsRef.current = createDecisionPoints({
-			model: maybeCreateDecisionModel(ctx.decision, process.env),
+			model: maybeCreateDecisionModel(ctx.decision, process.env, { sessionId: decisionSessionId }),
+			...(ctx.decision ? { provider: ctx.decision.provider } : {}),
 			modes: ctx.decision?.points,
 		})
 	}
@@ -9278,6 +9304,9 @@ function AppBody({
 						config: connectedDecision ?? ctx.decision,
 						connected: connectedDecision !== null,
 						env: decisionSetup.env ?? process.env,
+						...(scopeRef.current?.sessionId
+							? { sessionId: String(scopeRef.current.sessionId) }
+							: {}),
 					}),
 				}
 			: {}),
@@ -10986,27 +11015,57 @@ function AppBody({
 			// The flow ends here: a later answer is not this flow's.
 			decisionRecordRef.current = 'pick'
 			const opts = decisionOptions()
-			let saved: ReturnType<typeof saveConnection>
-			try {
-				saved = saveConnection(draft, opts)
-			} catch (error) {
-				pushSystem('error', explainFailure(error, 'Could not save the decision model.'))
-				return
-			}
-			pushMessage(
-				'system',
-				draft.kind === 'local'
-					? 'Decision model saved. Loading it and testing the connection…'
-					: 'Decision model saved. Testing the connection…',
-			)
+			const subscription = draft.kind === 'subscription'
 			const deps: ConnectionTestDeps = {
 				readStoredKey: (address) => readBoundDecisionKey(address, opts),
 				...(decisionSetup?.fetch ? { fetch: decisionSetup.fetch } : {}),
+				sessionId: () => decisionSessionId(),
 				...decisionSetup?.test,
 			}
+			let saved: ReturnType<typeof saveConnection>
+			let result: Awaited<ReturnType<typeof testDecisionConnection>>
+			if (subscription) {
+				// The person is told what leaves the machine before the first call, and the connection is
+				// tested before anything is saved: a plan that does not answer is never written as connected.
+				const connection = draftToConnection(draft)
+				if (!connection) return
+				if (decisionPrivacyGateRef.current.needed())
+					pushMessage('system', decisionPrivacyNote(connection))
+				pushMessage('system', 'Connecting your ChatGPT plan and testing it…')
+				resetSharedSubscriptionRoutes()
+				await warmDecisionConnection(connection, opts.env, deps)
+				result = await testDecisionConnection(connection, opts.env, deps)
+				if (appLifetime.signal.aborted) return
+				if (!result.ok) {
+					pushMessage(
+						'system',
+						`Not connected: ${result.reason}. Quick decisions stay with Namzu's own rules.`,
+					)
+					return
+				}
+				try {
+					saved = saveConnection(draft, { ...opts, keepRoutes: true })
+				} catch (error) {
+					pushSystem('error', explainFailure(error, 'Could not save the decision model.'))
+					return
+				}
+			} else {
+				try {
+					saved = saveConnection(draft, opts)
+				} catch (error) {
+					pushSystem('error', explainFailure(error, 'Could not save the decision model.'))
+					return
+				}
+				pushMessage(
+					'system',
+					draft.kind === 'local'
+						? 'Decision model saved. Loading it and testing the connection…'
+						: 'Decision model saved. Testing the connection…',
+				)
+				result = await testDecisionConnection(saved.connection, opts.env, deps)
+				if (appLifetime.signal.aborted) return
+			}
 			const block = connectionToBlock(saved.connection)
-			const result = await testDecisionConnection(saved.connection, opts.env, deps)
-			if (appLifetime.signal.aborted) return
 			if (!result.ok && result.unsupportedModel && draft.kind === 'openrouter') {
 				// Say so and ask for another; never fall back to a different model quietly.
 				pushMessage(
@@ -11016,17 +11075,31 @@ function AppBody({
 				openOpenRouterModelStep(draft)
 				return
 			}
-			pushMessage('system', connectedNotice(result))
-			if (draft.kind === 'local') pushMessage('system', decisionPrivacyNote(saved.connection))
-			pushMessage('system', connectedPointsNotice(block.points))
+			for (const line of connectedMessages({
+				kind: draft.kind,
+				connection: saved.connection,
+				result,
+				points: block.points,
+			})) {
+				pushMessage('system', line)
+			}
 			// The points start now; the decide tool joins the next conversation.
 			decisionPointsRef.current = createDecisionPoints({
 				model: maybeCreateDecisionModel(block, opts.env, deps),
+				provider: block.provider,
 				modes: block.points,
 			})
 			setConnectedDecision(block)
 		},
-		[decisionOptions, decisionSetup, pushMessage, pushSystem, appLifetime, openOpenRouterModelStep],
+		[
+			decisionOptions,
+			decisionSetup,
+			decisionSessionId,
+			pushMessage,
+			pushSystem,
+			appLifetime,
+			openOpenRouterModelStep,
+		],
 	)
 	const handleDecisionAdvance = useCallback(
 		(next: DecisionAdvance) => {
@@ -11076,7 +11149,9 @@ function AppBody({
 				? 'http'
 				: step.startsWith('openrouter')
 					? 'openrouter'
-					: 'azure',
+					: step.startsWith('openai')
+						? 'openai'
+						: 'azure',
 		}
 		handleDecisionAdvance(advanceDecisionFlow(draft, step, value))
 	}
@@ -11093,12 +11168,13 @@ function AppBody({
 	const openWherePicker = useCallback(() => {
 		decisionRecordRef.current = 'pick'
 		setSelectedChoice(0)
+		const choices = decisionWhereChoices(signedInDecisionSubscriptions(detectedRef.current))
 		setChoicePicker({
 			kind: 'decision-setup',
 			step: 'where',
 			title: DECISION_WHERE_TITLE,
-			values: [...DECISION_WHERE_VALUES],
-			options: DECISION_WHERE_OPTIONS,
+			values: [...choices.values],
+			options: choices.options,
 		})
 	}, [setChoicePicker, setSelectedChoice])
 	const openLocalList = useCallback(
@@ -11283,6 +11359,20 @@ function AppBody({
 			return
 		}
 		if (step === 'cu-offer') {
+			const offered = decisionOfferRouteRef.current
+			decisionOfferRouteRef.current = null
+			if (value === 'yes' && offered) {
+				decisionRecordRef.current = 'pick'
+				// Said yes on the line just shown: this attempt does not repeat it.
+				decisionPrivacyGateRef.current.said()
+				void finishDecisionSetup({ kind: 'subscription', route: offered })
+				return
+			}
+			if (value === 'computer') {
+				decisionRecordRef.current = 'computer-use'
+				void startLocalSetup()
+				return
+			}
 			if (value === 'setup') {
 				// Said yes to the job, so it is not asked again at once; a connected model ends the offer for
 				// good. "Don't ask again" is never written from here.
@@ -11309,6 +11399,17 @@ function AppBody({
 		}
 		if (step === 'offer') {
 			decisionRecordRef.current = 'pick'
+			const offered = decisionOfferRouteRef.current
+			decisionOfferRouteRef.current = null
+			if (value === 'yes' && offered) {
+				decisionPrivacyGateRef.current.said()
+				void finishDecisionSetup({ kind: 'subscription', route: offered })
+				return
+			}
+			if (value === 'computer') {
+				void startLocalSetup()
+				return
+			}
 			if (value === 'yes') {
 				openWherePicker()
 				return
@@ -11321,7 +11422,9 @@ function AppBody({
 			return
 		}
 		if (step === 'where') {
-			if (value === 'api') openApiKindPicker()
+			const route = subscriptionFromValue(value)
+			if (route) void finishDecisionSetup({ kind: 'subscription', route })
+			else if (value === 'api') openApiKindPicker()
 			else if (value === 'computer') void startLocalSetup()
 			else {
 				try {
@@ -11382,6 +11485,13 @@ function AppBody({
 				void finishDecisionSetup({ ...draft, model: value })
 			return
 		}
+		if (value === 'openai') {
+			const opts = decisionOptions()
+			const found = findOpenAiKey(opts.env, opts.home)
+			if (found) pushMessage('system', keyReuseNotice(found))
+			handleDecisionAdvance(startKeyedService(found))
+			return
+		}
 		if (value === 'openrouter') {
 			const opts = decisionOptions()
 			const found = findOpenRouterKey(opts.env, opts.home)
@@ -11434,6 +11544,33 @@ function AppBody({
 		)
 			return
 		decisionRecordRef.current = 'pick'
+		const plan = planDecisionRoute({
+			saved: false,
+			signedIn: signedInDecisionSubscriptions(detectedRef.current),
+			activeProviderId: session?.providerId,
+			hasOpenRouterKey: false,
+			localServerFound: false,
+		})
+		if (plan.kind === 'subscription') {
+			// The plan the chat already runs on sees the text anyway: connect it, memory only recording.
+			if (connectsWithoutAsking(plan)) {
+				void finishDecisionSetup({ kind: 'subscription', route: plan.route })
+				return
+			}
+			decisionOfferRouteRef.current = plan.route
+			const wording = subscriptionOfferWording(plan.route)
+			pushMessage('system', wording.privacy)
+			setSelectedChoice(0)
+			setChoicePicker({
+				kind: 'decision-setup',
+				step: 'offer',
+				title: wording.title,
+				notice: wording.notice,
+				values: [...SUBSCRIPTION_OFFER_VALUES],
+				options: SUBSCRIPTION_OFFER_OPTIONS,
+			})
+			return
+		}
 		setSelectedChoice(0)
 		setChoicePicker({
 			kind: 'decision-setup',
@@ -11450,6 +11587,9 @@ function AppBody({
 		textPrompt,
 		permission,
 		ctx.decision,
+		session,
+		finishDecisionSetup,
+		pushMessage,
 		openWherePicker,
 		setChoicePicker,
 		setSelectedChoice,
@@ -11483,6 +11623,34 @@ function AppBody({
 			return
 		// One setup prompt per session: the fast-model suggestion, if shown, took it.
 		if (!claimSetupPrompt(scopeRef.current?.sessionId, 'decision-offer')) return
+		const plan = planDecisionRoute({
+			saved: false,
+			signedIn: signedInDecisionSubscriptions(detectedRef.current),
+			activeProviderId: session?.providerId,
+			hasOpenRouterKey: false,
+			localServerFound: false,
+		})
+		if (plan.kind === 'subscription') {
+			// A subscription that works needs no machine check and no download.
+			if (connectsWithoutAsking(plan)) {
+				void finishDecisionSetup({ kind: 'subscription', route: plan.route })
+				return
+			}
+			decisionOfferRouteRef.current = plan.route
+			decisionRecordRef.current = 'computer-use'
+			const wording = subscriptionOfferWording(plan.route)
+			pushMessage('system', wording.privacy)
+			setSelectedChoice(0)
+			setChoicePicker({
+				kind: 'decision-setup',
+				step: 'cu-offer',
+				title: wording.title,
+				notice: wording.notice,
+				values: [...SUBSCRIPTION_OFFER_VALUES],
+				options: SUBSCRIPTION_OFFER_OPTIONS,
+			})
+			return
+		}
 		pushMessage('system', COMPUTER_USE_OFFER_NOTICE)
 		decisionRecordRef.current = 'computer-use'
 		// "Set it up for me" is one of the choices only when the recipe offers it for this computer.
@@ -11517,6 +11685,8 @@ function AppBody({
 		ctx.decision,
 		ctx.readComputerUseOfferLocalDecision,
 		connectedDecision,
+		session,
+		finishDecisionSetup,
 		state,
 		pushMessage,
 		setChoicePicker,
