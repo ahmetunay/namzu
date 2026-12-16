@@ -129,3 +129,35 @@ export function engineDetailsLines(
 	)
 	return lines
 }
+
+/**
+ * The line under the command line version when a newer engine is installed but the one running is
+ * older: says which is which and when the switch happens. Undefined when they are the same.
+ */
+export function engineSwitchText(
+	view: Pick<EngineDeliveryView, 'installed' | 'runs'>,
+): string | undefined {
+	const installed = plainVersion(view.installed?.commandLine)
+	if (!installed || installed === plainVersion(view.runs.commandLine)) return undefined
+	return `Version ${installed} is installed. It starts when nothing is running.`
+}
+
+/** The words of the question asked when "Use it now" would cut something off; `running` names what. */
+export function engineSwitchConfirm(running: readonly string[] = []) {
+	const what = running.length ? joinWords(running) : 'a reply or a question'
+	return {
+		title: 'Restart the engine now?',
+		description: `${capitalFirst(what)} ${running.length > 1 ? 'are' : 'is'} still running. Restarting the engine stops ${running.length > 1 ? 'them' : 'it'}. Your conversations stay.`,
+		confirm: 'Restart now',
+		cancel: 'Wait',
+	} as const
+}
+
+function joinWords(items: readonly string[]): string {
+	if (items.length <= 1) return items[0] ?? ''
+	return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+function capitalFirst(text: string): string {
+	return text.charAt(0).toUpperCase() + text.slice(1)
+}
