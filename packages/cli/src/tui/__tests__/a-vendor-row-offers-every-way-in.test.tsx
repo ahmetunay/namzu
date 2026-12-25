@@ -140,9 +140,9 @@ it('draws one row for a vendor whose subscription and key are two registry ids',
 	expect(rowLines(screen).filter((line) => line.includes('OpenAI'))).toHaveLength(1)
 	expect(viewport).toContain('Codex sign-in · this computer')
 	expect(viewport).not.toContain('needs OPENAI_API_KEY')
-	// Two detected vendors and the six that can still be set up: the second id of
+	// Two detected vendors and the seven that can still be set up: the second id of
 	// this vendor did not add a row of its own.
-	expect(rowLines(screen)).toHaveLength(8)
+	expect(rowLines(screen)).toHaveLength(9)
 })
 
 it('offers both ways in when the vendor row is entered, detected one first', async () => {
@@ -302,13 +302,13 @@ it('returns to the row it came from when the ways-in screen is left', async () =
 	expect(highlighted(screen)).toContain('OpenAI')
 })
 
-it('cannot draw a tenth row, which is where the digit shortcut used to stop', async () => {
-	// Three vendors detected and the rest appended used to be ten rows, because
-	// the vendor with a subscription and a key was counted twice. Grouping took
-	// the duplicate out, so the nine-row limit the digit shortcut has is now a
-	// bound this list cannot pass rather than one it can overshoot.
+it('draws one xAI row beside the other vendors, and says when a row is past the digit shortcut', async () => {
+	// Three vendors detected and the rest appended is ten rows: grouping still
+	// keeps the subscription and the key of one vendor on one line, and the
+	// extra vendor is a real extra row.
 	const screen = await open({ detected: [CODEX_DEVICE, LOCAL_OLLAMA, LOCAL_LMSTUDIO] })
+	const viewport = screen.viewport().join('\n')
 
-	expect(rowLines(screen)).toHaveLength(9)
-	expect(screen.viewport().join('\n')).not.toContain('Rows past 9')
+	expect(viewport).toContain('xAI (Grok)')
+	expect(viewport).toContain('Rows past 9')
 })

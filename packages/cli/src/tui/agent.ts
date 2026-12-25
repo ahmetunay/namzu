@@ -509,6 +509,7 @@ import {
 	discoverProviders,
 	ensureFreshAnthropicCredential,
 	ensureFreshStoredCodexCredential,
+	ensureFreshStoredGrokCredential,
 	ensureRegistered,
 	findDetected,
 	isAnthropicOAuthToken,
@@ -4081,6 +4082,7 @@ export async function createAgentSession(
 		primary.id === 'codex' && det?.source.kind === 'codex-file' ? det.source.path : undefined
 	const storedCodex =
 		primary.id === 'codex' && det?.codex?.origin === 'stored' && boundAccount === undefined
+	const storedGrok = primary.id === 'grok' && det?.oauth?.origin === 'stored'
 	let credentialOrigin = det?.oauth?.origin ?? 'keychain'
 	let credentialPath = det?.oauth?.sourcePath
 	let currentToken = det?.apiKey
@@ -4228,6 +4230,31 @@ export async function createAgentSession(
 			origin: 'stored',
 		})
 	}
+	const refreshStoredGrok = async (signal?: AbortSignal): Promise<void> => {
+		const credential = await ensureFreshStoredGrokCredential(signal)
+		if (credential.accessToken !== currentToken) {
+			provider = constructProvider(
+				'grok',
+				{
+					...(det as DetectedProvider),
+					apiKey: credential.accessToken,
+					oauth: {
+						origin: 'stored',
+						refreshToken: credential.refreshToken,
+						expiresAt: credential.expiresAt,
+					},
+				},
+				model,
+				{ sessionId: scope.sessionId },
+			)
+			currentToken = credential.accessToken
+		}
+		currentOAuth = {
+			origin: 'stored',
+			refreshToken: credential.refreshToken,
+			expiresAt: credential.expiresAt,
+		}
+	}
 	// A Codex account that owns a private home is read, and refreshed when due,
 	// before every turn: the registry holds the refresh lock across it, so two
 	// Namzu processes never spend one refresh token twice.
@@ -4295,6 +4322,7 @@ export async function createAgentSession(
 			!borrowedAnthropic &&
 			!borrowedCodexPath &&
 			!storedCodex &&
+			!storedGrok &&
 			!accountCodexHome
 		) {
 			signal?.throwIfAborted()
@@ -4306,6 +4334,7 @@ export async function createAgentSession(
 			else if (subscriptionRefresh) await performRefresh(signal)
 			else if (borrowedAnthropic) rereadBorrowedAnthropic(signal)
 			else if (storedCodex) await refreshStoredCodex(signal)
+			else if (storedGrok) await refreshStoredGrok(signal)
 			else rereadBorrowedCodex(signal)
 		})
 		// Keep later owners behind this slot even if its caller stops observing it.
@@ -10024,7 +10053,7 @@ function limitsKindOf(id: ProviderId, det: DetectedProvider | null): LimitsKind 
 	if (det?.customEndpoint) return undefined
 	if (id === 'm365copilot') return det?.m365?.mode === 'sign-in' ? 'sign-in' : 'local'
 	if (id === 'ollama' || id === 'lmstudio') return 'local'
-	if (id === 'codex') return 'sign-in'
+	if (id === 'codex' || id === 'grok') return 'sign-in'
 	if (id === 'anthropic') {
 		const endpoint = resolveAnthropicEndpoint().endpoint
 		if (endpoint && !endpoint.vendor) return undefined
@@ -10124,6 +10153,32 @@ function constructBareProvider(
 				accessToken: det.apiKey ?? '',
 				accountId: det.codex.accountId,
 				baseURL: det.baseUrl,
+				model,
+				maxRetries: 0,
+			})
+			return provider
+		}
+		case 'grok': {
+			const baseURL = det?.baseUrl ?? PROVIDER_REGISTRY.grok.defaultBaseUrl
+			if (baseURL && /(?:^|\.)api\.x\.ai$/i.test(new URL(baseURL).host)) {
+				throw new Error(
+					'A Grok subscription token is never sent to api.x.ai. Choose the xAI API-key provider for that host.',
+				)
+			}
+			const { provider } = ProviderRegistry.create({
+				type: 'grok',
+				accessToken: det?.apiKey ?? '',
+				baseURL,
+				model,
+				maxRetries: 0,
+			})
+			return provider
+		}
+		case 'xai': {
+			const { provider } = ProviderRegistry.create({
+				type: 'xai',
+				apiKey: det?.apiKey ?? '',
+				baseURL: det?.baseUrl ?? PROVIDER_REGISTRY.xai.defaultBaseUrl,
 				model,
 				maxRetries: 0,
 			})

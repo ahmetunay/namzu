@@ -379,8 +379,11 @@ export type SlashAction =
 	 * The distinction is `pasted`, and this module decides it (see
 	 * `isCompletionArgument`) so App never has to parse an argument.
 	 */
-	| { kind: 'login'; pasted?: string }
-	| { kind: 'logout'; target?: 'anthropic' | 'codex' | 'google' | 'all' | ApiKeyLogoutTarget }
+	| { kind: 'login'; pasted?: string; provider?: 'grok' }
+	| {
+			kind: 'logout'
+			target?: 'anthropic' | 'codex' | 'grok' | 'google' | 'all' | ApiKeyLogoutTarget
+	  }
 	/**
 	 * `/auth`: choose the account this conversation runs on, or add one. Bare
 	 * opens the list; `add` opens the add flow; any other word is an account
@@ -1894,17 +1897,21 @@ export const CLI_LOCAL_COMMANDS: readonly SlashCommand[] = [
 		name: 'login',
 		argumentSpec: {},
 		modelRun: 'never',
-		description: 'Sign in with a Claude or Codex subscription.',
+		description: 'Sign in with a Claude, Codex or Grok subscription.',
 		help: {
-			usage: ['/login', '/login <callback-address-or-code>'],
+			usage: ['/login', '/login grok', '/login <callback-address-or-code>'],
 			details: [
 				'Start sign-in with /login, then paste the callback address or code when requested.',
+				'/login grok starts the Grok device-code sign-in.',
 			],
 		},
-		action: (_ctx, args) =>
-			isCompletionArgument(args)
+		action: (_ctx, args) => {
+			const word = args.join(' ').trim().toLowerCase()
+			if (word === 'grok') return { kind: 'login', provider: 'grok' }
+			return isCompletionArgument(args)
 				? { kind: 'login', pasted: args.join(' ').trim() }
-				: { kind: 'login' },
+				: { kind: 'login' }
+		},
 	},
 	{
 		name: 'auth',
@@ -1931,8 +1938,9 @@ export const CLI_LOCAL_COMMANDS: readonly SlashCommand[] = [
 			choices: ['all', ...ALL_PROVIDER_IDS.map(apiKeyLogoutWord).filter(apiKeyLogoutTarget)],
 		},
 		modelRun: 'never',
-		help: { usage: ['/logout [claude|codex|gemini|all]'] },
-		description: 'Remove a Namzu-owned credential: /logout [claude|codex|gemini|<provider>|all].',
+		help: { usage: ['/logout [claude|codex|grok|gemini|all]'] },
+		description:
+			'Remove a Namzu-owned credential: /logout [claude|codex|grok|gemini|<provider>|all].',
 		action: (_ctx, args) => {
 			const target = args.join(' ').trim().toLowerCase()
 			if (target.length === 0) return { kind: 'logout' }
@@ -1940,6 +1948,7 @@ export const CLI_LOCAL_COMMANDS: readonly SlashCommand[] = [
 				return { kind: 'logout', target: 'anthropic' }
 			}
 			if (target === 'codex' || target === 'chatgpt') return { kind: 'logout', target: 'codex' }
+			if (target === 'grok') return { kind: 'logout', target: 'grok' }
 			if (target === 'gemini' || target === 'google') return { kind: 'logout', target: 'google' }
 			if (target === 'all') return { kind: 'logout', target: 'all' }
 			const keyTarget = apiKeyLogoutTarget(target)
@@ -1947,7 +1956,7 @@ export const CLI_LOCAL_COMMANDS: readonly SlashCommand[] = [
 			return {
 				kind: 'message',
 				role: 'system',
-				content: 'Usage: /logout [claude|codex|gemini|<provider>|all]',
+				content: 'Usage: /logout [claude|codex|grok|gemini|<provider>|all]',
 			}
 		},
 	},

@@ -36,7 +36,8 @@
  *
  *   { "version": 1,
  *     "subscription": { "accessToken", "refreshToken", "expiresAt", "scopes" },
- *     "codexSubscription": { "accessToken", "refreshToken", "expiresAt", "accountId" } }
+ *     "codexSubscription": { "accessToken", "refreshToken", "expiresAt", "accountId" },
+ *     "grokSubscription": { "accessToken", "refreshToken", "expiresAt", "scopes" } }
  *
  * Each sibling is owned by Namzu's corresponding login flow and conditionally
  * refreshed in place. Credentials borrowed from Claude or Codex remain in
@@ -157,6 +158,7 @@ interface CredentialDocument {
 	readonly version: typeof CREDENTIALS_FILE_VERSION
 	readonly subscription?: AgentOAuthCredential
 	readonly codexSubscription?: StoredCodexCredential
+	readonly grokSubscription?: AgentOAuthCredential
 }
 
 export function credentialsPath(home?: string): string {
@@ -425,7 +427,12 @@ export function readStoredCodexCredential(home?: string): StoredCodexCredential 
 	return heldCredential('codexSubscription', home)?.credential ?? null
 }
 
-type CredentialKey = 'subscription' | 'codexSubscription'
+/** The Namzu-owned Grok subscription, if one was obtained here. */
+export function readStoredGrokCredential(home?: string): AgentOAuthCredential | null {
+	return heldCredential('grokSubscription', home)?.credential ?? null
+}
+
+type CredentialKey = 'subscription' | 'codexSubscription' | 'grokSubscription'
 
 /** Where a stored sign-in lives: this home's file, or Namzu Desktop's on the paired Windows side. */
 export interface StoredCredentialLocation {
@@ -472,6 +479,11 @@ export function locateStoredSubscriptionCredential(home?: string): StoredCredent
 /** Which file holds the Namzu-owned Codex sign-in. */
 export function locateStoredCodexCredential(home?: string): StoredCredentialLocation | null {
 	return heldCredential('codexSubscription', home)?.location ?? null
+}
+
+/** Which file holds the Namzu-owned Grok sign-in. */
+export function locateStoredGrokCredential(home?: string): StoredCredentialLocation | null {
+	return heldCredential('grokSubscription', home)?.location ?? null
 }
 
 /**
@@ -621,6 +633,11 @@ export function inspectStoredCodexCredential(home?: string) {
 	return inspectCredential('codexSubscription', home)
 }
 
+/** The state of the stored Grok sign-in. */
+export function inspectStoredGrokCredential(home?: string) {
+	return inspectCredential('grokSubscription', home)
+}
+
 function readCredentialDocumentAt(path: string): CredentialDocument | null {
 	const read = readCredentialFile(path)
 	if (read.kind !== 'parsed') return null
@@ -629,8 +646,10 @@ function readCredentialDocumentAt(path: string): CredentialDocument | null {
 	const root = parsed as {
 		subscription?: unknown
 		codexSubscription?: unknown
+		grokSubscription?: unknown
 	}
 	const subscription = parseCredential(root.subscription)
+	const grokSubscription = parseCredential(root.grokSubscription)
 	const codexBase = parseCredential(root.codexSubscription)
 	const codexRecord =
 		typeof root.codexSubscription === 'object' && root.codexSubscription !== null
@@ -641,11 +660,12 @@ function readCredentialDocumentAt(path: string): CredentialDocument | null {
 		codexBase && typeof accountId === 'string' && accountId.length > 0
 			? { ...codexBase, accountId }
 			: undefined
-	if (!subscription && !codexSubscription) return null
+	if (!subscription && !codexSubscription && !grokSubscription) return null
 	return {
 		version: CREDENTIALS_FILE_VERSION,
 		...(subscription ? { subscription } : {}),
 		...(codexSubscription ? { codexSubscription } : {}),
+		...(grokSubscription ? { grokSubscription } : {}),
 	}
 }
 
@@ -704,6 +724,22 @@ export function writeStoredCodexCredential(cred: StoredCodexCredential, home?: s
 	})
 }
 
+export function writeStoredGrokCredential(cred: AgentOAuthCredential, home?: string): string {
+	const path = credentialsPath(home)
+	mkdirSync(dirname(path), { recursive: true, mode: DIR_MODE })
+	return withCredentialStoreLock(path, () => {
+		const current = readCredentialDocument(home)
+		return writeCredentialDocumentUnlocked(
+			{
+				version: CREDENTIALS_FILE_VERSION,
+				...current,
+				grokSubscription: cred,
+			},
+			path,
+		)
+	})
+}
+
 export function replaceStoredCodexCredential(
 	expected: StoredCodexCredential,
 	replacement: StoredCodexCredential,
@@ -721,6 +757,35 @@ export function replaceStoredCodexCredential(
 				version: CREDENTIALS_FILE_VERSION,
 				...document,
 				codexSubscription: replacement,
+			},
+			path,
+			store.shared !== null,
+		)
+		return { replaced: true, current: replacement }
+	})
+}
+
+export type ConditionalGrokCredentialWrite =
+	| { readonly replaced: true; readonly current: AgentOAuthCredential }
+	| { readonly replaced: false; readonly current: AgentOAuthCredential | null }
+
+export function replaceStoredGrokCredential(
+	expected: AgentOAuthCredential,
+	replacement: AgentOAuthCredential,
+	home?: string,
+): ConditionalGrokCredentialWrite {
+	const store = storeForWrite('grokSubscription', home, (held) =>
+		sameCredential(held ?? null, expected),
+	)
+	return inStore(store, (path) => {
+		const document = readCredentialDocumentAt(path)
+		const current = document?.grokSubscription ?? null
+		if (!sameCredential(current, expected)) return { replaced: false, current }
+		writeCredentialDocumentUnlocked(
+			{
+				version: CREDENTIALS_FILE_VERSION,
+				...document,
+				grokSubscription: replacement,
 			},
 			path,
 			store.shared !== null,
@@ -1056,7 +1121,29 @@ function serializeDocument(document: CredentialDocument): Record<string, unknown
 					},
 				}
 			: {}),
+		...(document.grokSubscription ? { grokSubscription: credential(document.grokSubscription) } : {}),
 	}
+}
+
+function remainingCredentials(
+	document: CredentialDocument | null,
+	omit: CredentialKey,
+): CredentialDocument | null {
+	if (!document) return null
+	const next: CredentialDocument = {
+		version: CREDENTIALS_FILE_VERSION,
+		...(omit !== 'subscription' && document.subscription
+			? { subscription: document.subscription }
+			: {}),
+		...(omit !== 'codexSubscription' && document.codexSubscription
+			? { codexSubscription: document.codexSubscription }
+			: {}),
+		...(omit !== 'grokSubscription' && document.grokSubscription
+			? { grokSubscription: document.grokSubscription }
+			: {}),
+	}
+	if (!next.subscription && !next.codexSubscription && !next.grokSubscription) return null
+	return next
 }
 
 /** Remove the stored credential. Absence is success. */
@@ -1065,17 +1152,12 @@ export function clearStoredSubscriptionCredential(home?: string): void {
 	mkdirSync(dirname(path), { recursive: true, mode: DIR_MODE })
 	withCredentialStoreLock(path, () => {
 		const current = readCredentialDocument(home)
-		if (!current?.codexSubscription) {
+		const remaining = remainingCredentials(current, 'subscription')
+		if (!remaining) {
 			rmSync(path, { force: true })
 			return
 		}
-		writeCredentialDocumentUnlocked(
-			{
-				version: CREDENTIALS_FILE_VERSION,
-				codexSubscription: current.codexSubscription,
-			},
-			path,
-		)
+		writeCredentialDocumentUnlocked(remaining, path)
 	})
 }
 
@@ -1085,14 +1167,27 @@ export function clearStoredCodexCredential(home?: string): void {
 	mkdirSync(dirname(path), { recursive: true, mode: DIR_MODE })
 	withCredentialStoreLock(path, () => {
 		const current = readCredentialDocument(home)
-		if (!current?.subscription) {
+		const remaining = remainingCredentials(current, 'codexSubscription')
+		if (!remaining) {
 			rmSync(path, { force: true })
 			return
 		}
-		writeCredentialDocumentUnlocked(
-			{ version: CREDENTIALS_FILE_VERSION, subscription: current.subscription },
-			path,
-		)
+		writeCredentialDocumentUnlocked(remaining, path)
+	})
+}
+
+/** Remove only the Namzu-owned Grok subscription; other stored sign-ins stay. */
+export function clearStoredGrokCredential(home?: string): void {
+	const path = credentialsPath(home)
+	mkdirSync(dirname(path), { recursive: true, mode: DIR_MODE })
+	withCredentialStoreLock(path, () => {
+		const current = readCredentialDocument(home)
+		const remaining = remainingCredentials(current, 'grokSubscription')
+		if (!remaining) {
+			rmSync(path, { force: true })
+			return
+		}
+		writeCredentialDocumentUnlocked(remaining, path)
 	})
 }
 

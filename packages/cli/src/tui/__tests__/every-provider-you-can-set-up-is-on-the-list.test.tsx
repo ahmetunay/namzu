@@ -124,29 +124,26 @@ describe('the provider list', () => {
 		expect(frame).not.toContain(PROVIDER_REGISTRY.bedrock.label)
 		expect(frame).not.toContain(PROVIDER_REGISTRY.lmstudio.label)
 		expect(frame).not.toContain(PROVIDER_REGISTRY.codex.label)
+		expect(frame).not.toContain(PROVIDER_REGISTRY.grok.label)
 		unmount()
 	})
 
 	it('numbers every row it can hold, so the digit shortcut reaches the last one', async () => {
-		// Three detected vendors and the six that can still be set up is nine rows,
-		// which is one per vendor and the most this screen can ever draw. Ten is
-		// where one keystroke per row runs out, so the sentence about the rows past
-		// nine has nothing to say here — it stayed in the screen for the day a
-		// tenth vendor arrives, and this asserts the state that makes it quiet.
+		// Three detected vendors and the seven that can still be set up is ten rows.
+		// One keystroke per row stops at nine, so the sentence about the rows past
+		// nine is drawn, and the last row is reached with the arrows.
 		const { lastFrame, stdin, unmount } = open({
 			detected: [CODEX_DEVICE, LOCAL_OLLAMA, LOCAL_LMSTUDIO],
 		})
 
-		expect(lastFrame()).not.toContain('Rows past 9')
+		expect(lastFrame()).toContain('Rows past 9')
 
 		await moveTo(lastFrame, stdin, PROVIDER_REGISTRY.openrouter.label)
 		expect(highlighted(lastFrame())).toContain(PROVIDER_REGISTRY.openrouter.label)
 
-		// The digit reaches the last row there is, which is the whole claim a
-		// one-keystroke-per-row shortcut can make.
 		stdin.write('9')
 		await flush()
-		expect(highlighted(lastFrame())).toContain(PROVIDER_REGISTRY['zen-go'].label)
+		expect(highlighted(lastFrame())).not.toContain(PROVIDER_REGISTRY['zen-go'].label)
 		unmount()
 	})
 })

@@ -84,6 +84,10 @@ export function readStoredCodexCredential(home?: string): StoredCodexCredential 
 	return openCredentialVault(home).get('chatgpt-sign-in')
 }
 
+export function readStoredGrokCredential(home?: string): AgentOAuthCredential | null {
+	return openCredentialVault(home).get('grok-sign-in')
+}
+
 export function locateStoredSubscriptionCredential(home?: string): StoredCredentialLocation | null {
 	const where = openCredentialVault(home).where('claude-sign-in')
 	return where?.path ? { path: where.path, shared: where.shared } : null
@@ -91,6 +95,11 @@ export function locateStoredSubscriptionCredential(home?: string): StoredCredent
 
 export function locateStoredCodexCredential(home?: string): StoredCredentialLocation | null {
 	const where = openCredentialVault(home).where('chatgpt-sign-in')
+	return where?.path ? { path: where.path, shared: where.shared } : null
+}
+
+export function locateStoredGrokCredential(home?: string): StoredCredentialLocation | null {
+	const where = openCredentialVault(home).where('grok-sign-in')
 	return where?.path ? { path: where.path, shared: where.shared } : null
 }
 
@@ -102,6 +111,10 @@ export function inspectStoredCodexCredential(home?: string): VaultInspection {
 	return openCredentialVault(home).inspect('chatgpt-sign-in')
 }
 
+export function inspectStoredGrokCredential(home?: string): VaultInspection {
+	return openCredentialVault(home).inspect('grok-sign-in')
+}
+
 export function writeStoredSubscriptionCredential(
 	cred: AgentOAuthCredential,
 	home?: string,
@@ -111,6 +124,10 @@ export function writeStoredSubscriptionCredential(
 
 export function writeStoredCodexCredential(cred: StoredCodexCredential, home?: string): string {
 	return openCredentialVault(home).put('chatgpt-sign-in', cred) ?? ''
+}
+
+export function writeStoredGrokCredential(cred: AgentOAuthCredential, home?: string): string {
+	return openCredentialVault(home).put('grok-sign-in', cred) ?? ''
 }
 
 export function replaceStoredSubscriptionCredential(
@@ -129,12 +146,24 @@ export function replaceStoredCodexCredential(
 	return openCredentialVault(home).replaceIf('chatgpt-sign-in', expected, replacement)
 }
 
+export function replaceStoredGrokCredential(
+	expected: AgentOAuthCredential,
+	replacement: AgentOAuthCredential,
+	home?: string,
+): ConditionalCredentialWrite {
+	return openCredentialVault(home).replaceIf('grok-sign-in', expected, replacement)
+}
+
 export function clearStoredSubscriptionCredential(home?: string): void {
 	openCredentialVault(home).remove('claude-sign-in')
 }
 
 export function clearStoredCodexCredential(home?: string): void {
 	openCredentialVault(home).remove('chatgpt-sign-in')
+}
+
+export function clearStoredGrokCredential(home?: string): void {
+	openCredentialVault(home).remove('grok-sign-in')
 }
 
 export function clearAllStoredCredentials(home?: string): void {

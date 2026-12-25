@@ -406,6 +406,8 @@ function buildRequest(
 	supportedEffort: readonly ReasoningEffort[] | undefined,
 	downgrade: SubscriptionDowngrade = NO_DOWNGRADE,
 	apiKey = false,
+	sendCacheKey = true,
+	sendEncryptedReasoning = true,
 ): ResponseCreateParamsStreaming {
 	if (apiKey && params.stop?.length) {
 		throw new ProviderRequestError({
@@ -467,7 +469,9 @@ function buildRequest(
 		),
 		// One key for the whole conversation routes every request to the same
 		// cache; without it the backend keys on the request alone.
-		...(params.cacheKey && !downgrade.noCacheKey ? { prompt_cache_key: params.cacheKey } : {}),
+		...(params.cacheKey && sendCacheKey && !downgrade.noCacheKey
+			? { prompt_cache_key: params.cacheKey }
+			: {}),
 		// An API key reaches the public Responses endpoint, which has the member and
 		// is told the budget the caller set.
 		...(apiKey && params.maxTokens !== undefined ? { max_output_tokens: params.maxTokens } : {}),
@@ -482,7 +486,7 @@ function buildRequest(
 		tools: toCodexTools(params, apiKey) ?? [],
 		tool_choice: toolChoice,
 		parallel_tool_calls: params.parallelToolCalls ?? true,
-		include: ['reasoning.encrypted_content'],
+		...(sendEncryptedReasoning ? { include: ['reasoning.encrypted_content'] } : {}),
 		...(params.responseFormat
 			? {
 					text: {
@@ -594,6 +598,31 @@ export interface ResponsesApiConfig {
 	timeout?: number
 	defaultHeaders?: Record<string, string>
 	maxRetries?: number
+	/**
+	 * Identity of this Responses client. OpenAI's own key route leaves these
+	 * unset and keeps `openai`. A different service that speaks the same
+	 * Responses wire sets them so errors, listings and replay records name
+	 * that service rather than OpenAI.
+	 */
+	providerId?: string
+	providerName?: string
+	/**
+	 * How `/models` is asked. The subscription backend wants
+	 * `?client_version=`; a public Responses host wants the ordinary listing.
+	 * Defaults to the ordinary listing on an API-key route.
+	 */
+	listing?: 'codex' | 'openai'
+	/**
+	 * When false, `prompt_cache_key` is left off. A compatible Responses host
+	 * that does not publish that field would otherwise refuse the request.
+	 * Defaults to true on OpenAI's own key route.
+	 */
+	promptCacheKey?: boolean
+	/**
+	 * When false, `include: ['reasoning.encrypted_content']` is left off.
+	 * Defaults to true.
+	 */
+	encryptedReasoning?: boolean
 }
 
 export const RESPONSES_API_BASE_URL = 'https://api.openai.com/v1'
@@ -604,6 +633,9 @@ export class CodexProvider implements LLMProvider {
 	readonly capabilities = CODEX_CAPABILITIES
 	/** True when an API key (not a subscription) is the credential. */
 	private readonly apiKeyRoute: boolean
+	private readonly listingStyle: 'codex' | 'openai'
+	private readonly sendCacheKey: boolean
+	private readonly sendEncryptedReasoning: boolean
 
 	private client: OpenAI
 	private defaultModel?: string
@@ -622,9 +654,12 @@ export class CodexProvider implements LLMProvider {
 	constructor(config: CodexConfig | ({ responsesApi: true } & ResponsesApiConfig)) {
 		if ('responsesApi' in config) {
 			if (!config.apiKey) throw new Error('OpenAI API key is required.')
-			this.id = 'openai'
-			this.name = 'OpenAI'
+			this.id = config.providerId ?? 'openai'
+			this.name = config.providerName ?? 'OpenAI'
 			this.apiKeyRoute = true
+			this.listingStyle = config.listing ?? 'openai'
+			this.sendCacheKey = config.promptCacheKey ?? this.id === 'openai'
+			this.sendEncryptedReasoning = config.encryptedReasoning ?? true
 			this.client = new OpenAI({
 				apiKey: config.apiKey,
 				baseURL: config.baseURL ?? RESPONSES_API_BASE_URL,
@@ -641,6 +676,9 @@ export class CodexProvider implements LLMProvider {
 		this.id = 'codex'
 		this.name = 'OpenAI Codex'
 		this.apiKeyRoute = false
+		this.listingStyle = 'codex'
+		this.sendCacheKey = true
+		this.sendEncryptedReasoning = true
 		if (!config.accessToken) throw new Error('Codex access token is required.')
 		if (!config.accountId) throw new Error('Codex ChatGPT account id is required.')
 		this.client = new OpenAI({
@@ -752,7 +790,16 @@ export class CodexProvider implements LLMProvider {
 		// An API key has no older shape to fall back to; the shared downgrade
 		// record belongs to the subscription backend.
 		const downgradeState = apiKey ? NO_DOWNGRADE : subscriptionDowngrade
-		const built = buildRequest(params, model, targetRoute, effortLevels, downgradeState, apiKey)
+		const built = buildRequest(
+			params,
+			model,
+			targetRoute,
+			effortLevels,
+			downgradeState,
+			apiKey,
+			this.sendCacheKey,
+			this.sendEncryptedReasoning,
+		)
 		// A tier the account's listing does not offer is refused here, before
 		// transport: the backend would drop it and serve standard speed while
 		// the caller believes the request was honoured.
@@ -823,14 +870,23 @@ export class CodexProvider implements LLMProvider {
 					throw error
 				for (const key of fresh) subscriptionDowngrade[key] = true
 				stream = await send(
-					buildRequest(params, model, targetRoute, effortLevels, subscriptionDowngrade, apiKey),
+					buildRequest(
+						params,
+						model,
+						targetRoute,
+						effortLevels,
+						subscriptionDowngrade,
+						apiKey,
+						this.sendCacheKey,
+						this.sendEncryptedReasoning,
+					),
 					!subscriptionDowngrade.noSessionHeader,
 				)
 			}
 		} catch (error) {
 			params.signal?.throwIfAborted()
 			if (isProviderRequestError(error)) throw error
-			throw providerVendorError({ providerId: this.id, error })
+			throw this.mappedError(error)
 		}
 
 		const callIndex = new Map<string, number>()
@@ -1107,12 +1163,51 @@ export class CodexProvider implements LLMProvider {
 		} catch (error) {
 			params.signal?.throwIfAborted()
 			if (isProviderRequestError(error)) throw error
-			throw providerVendorError({ providerId: this.id, error })
+			throw this.mappedError(error)
 		}
+	}
+
+	/**
+	 * A subscription proxy answers 403 when the signed-in plan is not entitled,
+	 * and 426 when the client version header is missing or below the floor.
+	 * Both are terminal: retrying the same token cannot change either answer.
+	 */
+	private mappedError(error: unknown): unknown {
+		const status =
+			(error as { status?: unknown } | null)?.status ??
+			(error as { statusCode?: unknown } | null)?.statusCode
+		if (this.id === 'grok' && status === 403) {
+			return new ProviderRequestError({
+				kind: 'auth',
+				providerId: this.id,
+				status: 403,
+				detail:
+					'This Grok subscription is not entitled to the requested model. A matching plan is required; an API key on the xAI provider is the other way in.',
+			})
+		}
+		if (this.id === 'grok' && status === 426) {
+			return new ProviderRequestError({
+				kind: 'bad_request',
+				providerId: this.id,
+				detail:
+					'The Grok subscription proxy refused this client version. Set NAMZU_GROK_CLIENT_VERSION or GROK_CLIENT_VERSION to a current stable version.',
+			})
+		}
+		return providerVendorError({ providerId: this.id, error })
 	}
 
 	async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
 		signal?.throwIfAborted()
+		if (this.listingStyle === 'openai') {
+			const page = await this.client.models.list(signal ? { signal } : undefined)
+			signal?.throwIfAborted()
+			return page.data.map((model) => ({
+				id: model.id,
+				name: model.id,
+				supportsToolUse: true,
+				supportsStreaming: true,
+			}))
+		}
 		const response = (await this.client.get(`/models?client_version=${MODELS_CLIENT_VERSION}`, {
 			signal,
 		})) as { models?: unknown }

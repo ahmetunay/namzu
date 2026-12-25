@@ -6,6 +6,7 @@ import type { CommandContext } from '../types.js'
 const starts = vi.hoisted(() => ({
 	browser: vi.fn(),
 	codex: vi.fn(),
+	grok: vi.fn(),
 }))
 
 vi.mock('../../integrations/providers/index.js', async (importOriginal) => {
@@ -14,6 +15,7 @@ vi.mock('../../integrations/providers/index.js', async (importOriginal) => {
 		...actual,
 		beginSubscriptionLogin: (...args: unknown[]) => starts.browser(...args),
 		beginCodexDeviceLogin: (...args: unknown[]) => starts.codex(...args),
+		beginGrokDeviceLogin: (...args: unknown[]) => starts.grok(...args),
 	}
 })
 
@@ -44,6 +46,7 @@ function context() {
 beforeEach(() => {
 	starts.browser.mockReset()
 	starts.codex.mockReset()
+	starts.grok.mockReset()
 	starts.browser.mockResolvedValue({
 		url: 'https://browser.example.test/authorize',
 		redirectUri: 'https://callback.example.test/oauth/code',
@@ -62,6 +65,17 @@ beforeEach(() => {
 			Promise.resolve({
 				ok: true as const,
 				credential: { accessToken: 'codex-secret', accountId: 'account-1' },
+				storedAt: '/home/test/.namzu/credentials.json',
+			}),
+		cancel: vi.fn(),
+	})
+	starts.grok.mockResolvedValue({
+		url: 'https://grok.example.test/device',
+		userCode: 'GROK-CODE',
+		waitForCompletion: () =>
+			Promise.resolve({
+				ok: true as const,
+				credential: { accessToken: 'grok-secret' },
 				storedAt: '/home/test/.namzu/credentials.json',
 			}),
 		cancel: vi.fn(),
@@ -105,5 +119,18 @@ describe('namzu auth login provider routing', () => {
 		expect(starts.browser).not.toHaveBeenCalled()
 		expect(lines.join('\n')).toContain('ABCD-EFGH')
 		expect(lines.join('\n')).not.toContain('codex-secret')
+	})
+
+	it('starts only the Grok device flow when Grok is selected', async () => {
+		const { ctx, lines } = context()
+
+		const code = await loginCommand.handler({ ctx, rawArgs: ['grok'] })
+
+		expect(code).toBe(EXIT_OK)
+		expect(starts.grok).toHaveBeenCalledTimes(1)
+		expect(starts.codex).not.toHaveBeenCalled()
+		expect(starts.browser).not.toHaveBeenCalled()
+		expect(lines.join('\n')).toContain('GROK-CODE')
+		expect(lines.join('\n')).not.toContain('grok-secret')
 	})
 })

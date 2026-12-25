@@ -134,6 +134,8 @@ function helpFor(id: ProviderId): string | undefined {
 			return 'Or sign in with Claude Code and Namzu will use that sign-in.'
 		case 'codex':
 			return 'Sign in with Codex and Namzu will use that sign-in.'
+		case 'grok':
+			return 'Sign in with Grok and Namzu will use that sign-in.'
 		case 'm365copilot':
 			return 'Sign in with your work or school account, or start a Microsoft 365 proxy on this computer and press Check again.'
 		default:

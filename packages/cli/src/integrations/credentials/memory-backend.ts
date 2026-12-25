@@ -46,6 +46,11 @@ export function sameSwappable(kind: SwappableVaultKind, held: unknown, expected:
 				held as VaultValues['chatgpt-sign-in'],
 				expected as VaultValues['chatgpt-sign-in'],
 			)
+		case 'grok-sign-in':
+			return sameCredential(
+				held as VaultValues['grok-sign-in'],
+				expected as VaultValues['grok-sign-in'],
+			)
 		case 'm365-sign-in':
 			return sameM365Credential(
 				held as VaultValues['m365-sign-in'],
@@ -77,7 +82,10 @@ export function createMemoryVault(): CredentialVault {
 			return true
 		},
 		removeAll(family) {
-			const kinds = family === 'sign-ins' ? ['claude-sign-in', 'chatgpt-sign-in'] : ['api-key']
+			const kinds =
+				family === 'sign-ins'
+					? ['claude-sign-in', 'chatgpt-sign-in', 'grok-sign-in']
+					: ['api-key']
 			for (const key of [...held.keys()])
 				if (kinds.includes(key.split('\u0000')[0] as string)) held.delete(key)
 		},

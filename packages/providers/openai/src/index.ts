@@ -3,6 +3,14 @@ import { OPENAI_CAPABILITIES, OpenAIProvider } from './client.js'
 import { CODEX_CAPABILITIES, CodexProvider } from './codex.js'
 import type { OpenAIProviderConfig } from './types.js'
 import type { CodexProviderConfig } from './types.js'
+import {
+	GROK_CAPABILITIES,
+	GrokProvider,
+	type GrokProviderConfig,
+	XAI_CAPABILITIES,
+	XaiProvider,
+	type XaiProviderConfig,
+} from './xai.js'
 
 // Module augmentation: register openai's config type in the sdk's registry interface.
 // This must live inside index.ts (not a .d.ts) so it executes when index.ts is imported.
@@ -10,6 +18,8 @@ declare module '@namzu/sdk' {
 	interface ProviderConfigRegistry {
 		openai: OpenAIProviderConfig
 		codex: CodexProviderConfig
+		grok: GrokProviderConfig
+		xai: XaiProviderConfig
 	}
 }
 
@@ -30,6 +40,16 @@ export function registerOpenAI(options?: RegisterOptions): void {
 	ProviderRegistry.register('openai', OpenAIProvider, OPENAI_CAPABILITIES, options)
 }
 
+/** Register the Grok subscription Responses transport. */
+export function registerGrok(options?: RegisterOptions): void {
+	ProviderRegistry.register('grok', GrokProvider, GROK_CAPABILITIES, options)
+}
+
+/** Register the xAI API-key Responses transport. */
+export function registerXai(options?: RegisterOptions): void {
+	ProviderRegistry.register('xai', XaiProvider, XAI_CAPABILITIES, options)
+}
+
 export {
 	OPENAI_CAPABILITIES,
 	OpenAIProvider,
@@ -40,6 +60,18 @@ export {
 	CodexProvider,
 } from './codex.js'
 export type { ResponsesApiConfig } from './codex.js'
+export {
+	GROK_CAPABILITIES,
+	GROK_CLIENT_VERSION_DEFAULT,
+	GROK_SUBSCRIPTION_BASE_URL,
+	GrokProvider,
+	XAI_API_BASE_URL,
+	XAI_CAPABILITIES,
+	XaiProvider,
+	grokClientVersion,
+	grokSubscriptionHeaders,
+} from './xai.js'
+export type { GrokConfig, GrokProviderConfig, XaiConfig, XaiProviderConfig } from './xai.js'
 export {
 	OPENAI_FAST_TABLE,
 	PLAN_MULTIPLIER,

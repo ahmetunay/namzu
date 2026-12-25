@@ -73,6 +73,25 @@ export function describeCodexDeviceLoginStart(start: {
 	].join('\n')
 }
 
+export function describeGrokDeviceLoginStart(start: {
+	readonly url: string
+	readonly userCode: string
+	readonly browserOpened: boolean
+}): string {
+	return [
+		start.browserOpened
+			? 'Opening your browser to sign in with Grok. If nothing opened, use this address:'
+			: 'Open this address to sign in with Grok:',
+		'',
+		start.url,
+		'',
+		'Enter this one-time code:',
+		`  ${start.userCode}`,
+		'',
+		'Continue only if you started this sign-in in Namzu. The code expires after 15 minutes.',
+	].join('\n')
+}
+
 /**
  * What the operator reads when the attempt ends, either way.
  *
@@ -108,7 +127,7 @@ export function describeLogout(path: string, removed: boolean): string {
 /** A provider-specific logout result for a store that may hold two siblings. */
 export function describeProviderLogout(
 	path: string,
-	provider: 'anthropic' | 'codex' | 'google',
+	provider: 'anthropic' | 'codex' | 'grok' | 'google',
 	removed: boolean,
 ): string {
 	if (provider === 'google') {
@@ -116,7 +135,7 @@ export function describeProviderLogout(
 			? `Removed Namzu’s saved Gemini API key at ${path} for future launches. A Google sign-in already open in Namzu can still use its key until Namzu exits. Environment variables and Gemini CLI’s sign-in were not changed.`
 			: `There was no Namzu-owned Gemini API key to remove at ${path}. Environment variables and Gemini CLI’s sign-in were not changed.`
 	}
-	const label = provider === 'anthropic' ? 'Claude' : 'Codex'
+	const label = provider === 'anthropic' ? 'Claude' : provider === 'grok' ? 'Grok' : 'Codex'
 	return removed
 		? `Removed Namzu’s stored ${label} subscription credential at ${path}. Other stored subscriptions were kept. A reply that is running is not interrupted; a later reply using ${label} may ask you to sign in again.\n\nSigning out here does not revoke anything at the provider, and credentials owned by other tools on this machine were not changed.`
 		: `There was no Namzu-owned ${label} subscription credential to remove. Credentials from the environment or another tool on this machine were not changed.`

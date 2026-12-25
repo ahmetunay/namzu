@@ -29,6 +29,8 @@ export interface VaultValues {
 	'claude-sign-in': AgentOAuthCredential
 	/** Namzu's own ChatGPT (Codex) subscription sign-in. */
 	'chatgpt-sign-in': StoredCodexCredential
+	/** Namzu's own Grok subscription sign-in. */
+	'grok-sign-in': AgentOAuthCredential
 	/** The Microsoft 365 Copilot sign-in. */
 	'm365-sign-in': StoredM365Credential
 	/** A typed API key; the name is the provider id. */
@@ -45,7 +47,11 @@ export type VaultKind = keyof VaultValues
 export type NamedVaultKind = 'api-key' | 'mcp-oauth'
 
 /** Kinds that hold a rotating token a refresher replaces by compare-and-swap. */
-export type SwappableVaultKind = 'claude-sign-in' | 'chatgpt-sign-in' | 'm365-sign-in'
+export type SwappableVaultKind =
+	| 'claude-sign-in'
+	| 'chatgpt-sign-in'
+	| 'grok-sign-in'
+	| 'm365-sign-in'
 
 export type VaultBackendId = 'file' | 'memory' | 'os' | 'none' | 'dpapi'
 

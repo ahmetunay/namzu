@@ -47,7 +47,7 @@ export const DPAPI_FILE_VERSION = 1 as const
 
 const FILE_PREFIX = 'dpapi-'
 const NAMED = new Set<string>(['api-key', 'mcp-oauth'])
-const SIGN_INS: readonly VaultKind[] = ['claude-sign-in', 'chatgpt-sign-in']
+const SIGN_INS: readonly VaultKind[] = ['claude-sign-in', 'chatgpt-sign-in', 'grok-sign-in']
 
 /** The private folder these files live in: the same `secrets` folder the Microsoft 365 file uses. */
 export function dpapiFolder(home?: string): string {
@@ -103,6 +103,11 @@ function same(kind: SwappableVaultKind, held: unknown, expected: unknown): boole
 			return sameCodexCredential(
 				held as VaultValues['chatgpt-sign-in'],
 				expected as VaultValues['chatgpt-sign-in'],
+			)
+		case 'grok-sign-in':
+			return sameCredential(
+				held as VaultValues['grok-sign-in'],
+				expected as VaultValues['grok-sign-in'],
 			)
 		case 'm365-sign-in':
 			return sameM365Credential(
