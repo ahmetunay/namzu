@@ -9921,6 +9921,25 @@ interface FallbackPlan {
 	build(headToken: string | undefined, sessionId?: SessionId): readonly ProviderChainMember[]
 }
 
+/**
+ * The credential a fallback client is built with.
+ *
+ * `headToken` is the primary's live token after a refresh. It may replace a
+ * fallback's token only when that fallback is the same provider as the head —
+ * a chain that repeats one provider with a different model. A different
+ * provider keeps the credential discovery found for it.
+ */
+export function fallbackCredentialForHead(
+	primaryId: string,
+	fallback: DetectedProvider | null,
+	headToken: string | undefined,
+): DetectedProvider | null {
+	if (headToken !== undefined && fallback?.oauth && fallback.entry.id === primaryId) {
+		return { ...fallback, apiKey: headToken }
+	}
+	return fallback
+}
+
 function planFallbacks(
 	members: readonly ProviderChoice[],
 	detected: readonly DetectedProvider[],
@@ -9962,6 +9981,7 @@ function planFallbacks(
 		usable.push({ choice: member, det })
 	}
 
+	const primaryId = members[0]?.id
 	return {
 		notices,
 		build(headToken, sessionId) {
@@ -9971,8 +9991,7 @@ function planFallbacks(
 				if (!entry) continue
 				const memberModel = choice.model ?? entry.defaultModel
 				try {
-					const credential =
-						headToken !== undefined && det?.oauth ? { ...det, apiKey: headToken } : det
+					const credential = fallbackCredentialForHead(primaryId ?? choice.id, det, headToken)
 					out.push({
 						provider: constructProvider(choice.id, credential, memberModel, {
 							sessionId,

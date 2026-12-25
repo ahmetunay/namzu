@@ -805,6 +805,7 @@ import {
 	overviewThreadLines,
 	parseOverviewCommand,
 } from './overview-command.js'
+import { type OwnedLoginAttempt, createOwnedLoginAttempt } from './owned-login-attempt.js'
 import { autoResumeDelayMs, startAutoResume } from './pause-auto-resume.js'
 import {
 	type HeldInput,
@@ -3829,6 +3830,7 @@ function AppBody({
 	const loginRef = useRef<SubscriptionLogin | null>(null)
 	const codexLoginRef = useRef<CodexDeviceLogin | null>(null)
 	const grokLoginRef = useRef<GrokDeviceLogin | null>(null)
+	const grokLoginAttemptRef = useRef<OwnedLoginAttempt | null>(null)
 	const loginAbortCleanupRef = useRef<(() => void) | null>(null)
 	/** Revokes automatic first-run construction when this App no longer exists. */
 	const [appLifetime] = useState(() => new AbortController())
@@ -3842,6 +3844,8 @@ function AppBody({
 		codexLoginRef.current = null
 		grokLoginRef.current?.cancel()
 		grokLoginRef.current = null
+		grokLoginAttemptRef.current?.cancel()
+		grokLoginAttemptRef.current = null
 	}, [])
 	const runProbeRef = useRef<
 		| ((options?: {
@@ -8453,11 +8457,20 @@ function AppBody({
 		async (pasted?: string, provider?: 'grok') => {
 			if (provider === 'grok') {
 				cancelPendingLogin()
+				const attempt = createOwnedLoginAttempt()
+				grokLoginAttemptRef.current = attempt
 				let start: GrokDeviceLogin
 				try {
-					start = await beginGrokDeviceLogin()
+					start = await beginGrokDeviceLogin({ signal: attempt.signal })
 				} catch (error) {
-					pushMessage('system', explainFailure(error, 'Could not start Grok sign-in.'))
+					if (attempt.isCurrent()) {
+						pushMessage('system', explainFailure(error, 'Could not start Grok sign-in.'))
+					}
+					if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
+					return
+				}
+				if (!attempt.isCurrent() || grokLoginAttemptRef.current !== attempt) {
+					start.cancel()
 					return
 				}
 				grokLoginRef.current = start
@@ -8472,6 +8485,7 @@ function AppBody({
 				const outcome = await start.waitForCompletion()
 				if (grokLoginRef.current !== start) return
 				grokLoginRef.current = null
+				if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
 				start.cancel()
 				pushMessage('system', describeLoginOutcome(outcome))
 				if (outcome.ok) {
@@ -8535,16 +8549,19 @@ function AppBody({
 			if (signal.aborted) return 'failed'
 			cancelPendingLogin()
 			if (provider === 'grok') {
+				const attempt = createOwnedLoginAttempt(signal)
+				grokLoginAttemptRef.current = attempt
 				let start: GrokDeviceLogin
 				try {
-					start = await beginGrokDeviceLogin({ signal })
+					start = await beginGrokDeviceLogin({ signal: attempt.signal })
 				} catch (error) {
-					if (!signal.aborted) {
+					if (attempt.isCurrent() && !signal.aborted) {
 						setPickerNotice(explainFailure(error, 'Could not start Grok sign-in.'))
 					}
+					if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
 					return 'failed'
 				}
-				if (signal.aborted) {
+				if (!attempt.isCurrent() || grokLoginAttemptRef.current !== attempt || signal.aborted) {
 					start.cancel()
 					return 'failed'
 				}
@@ -8559,6 +8576,7 @@ function AppBody({
 				const outcome = await start.waitForCompletion()
 				if (grokLoginRef.current !== start || signal.aborted) return 'failed'
 				grokLoginRef.current = null
+				if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
 				start.cancel()
 				setPickerNotice(describeLoginOutcome(outcome))
 				if (outcome.ok) {

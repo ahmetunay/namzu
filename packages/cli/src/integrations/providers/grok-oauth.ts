@@ -142,19 +142,29 @@ async function refreshResponseBody(
 
 const inFlight = new Map<string, Promise<AgentOAuthCredential>>()
 
+async function waitForShared<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return operation
+	return withSignal(operation, signal)
+}
+
 export async function ensureFreshStoredGrokCredential(
 	signal?: AbortSignal,
 	options: StoredGrokRefreshOptions = {},
 ): Promise<AgentOAuthCredential> {
 	signal?.throwIfAborted()
 	const key = options.home ?? ''
-	const running = inFlight.get(key)
-	if (running) return running
-	const request = renewStoredGrokCredential(signal, options).finally(() => {
-		if (inFlight.get(key) === request) inFlight.delete(key)
-	})
-	inFlight.set(key, request)
-	return request
+	let running = inFlight.get(key)
+	if (!running) {
+		// The shared refresh outlives any one waiter. A catalogue deadline that
+		// cancels the first caller must not abort a turn that joined the same
+		// refresh, and a rotated grant still has to be published.
+		running = renewStoredGrokCredential(undefined, options).finally(() => {
+			if (inFlight.get(key) === running) inFlight.delete(key)
+		})
+		void running.catch(() => {})
+		inFlight.set(key, running)
+	}
+	return waitForShared(running, signal)
 }
 
 async function renewStoredGrokCredential(

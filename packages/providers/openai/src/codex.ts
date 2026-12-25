@@ -1201,6 +1201,12 @@ export class CodexProvider implements LLMProvider {
 		if (this.listingStyle === 'openai') {
 			const page = await this.client.models.list(signal ? { signal } : undefined)
 			signal?.throwIfAborted()
+			// This listing does not publish Codex window fields. Recording an empty
+			// map marks the listing complete so resolveContextWindow does not ask
+			// `/models` again on every turn.
+			this.windows = new Map()
+			this.compactLimits = new Map()
+			this.speedTiers = new Map()
 			return page.data.map((model) => ({
 				id: model.id,
 				name: model.id,

@@ -107,6 +107,38 @@ it('stores nothing when the token exchange returns no refresh grant', async () =
 	expect(readStoredGrokCredential(home)).toBeNull()
 })
 
+it('stores nothing when the initial device-code request is aborted', async () => {
+	const home = mkdtempSync(join(tmpdir(), 'namzu-grok-device-abort-'))
+	roots.push(home)
+	let resolveHeld: (value: Response) => void = () => {}
+	const held = new Promise<Response>((resolve) => {
+		resolveHeld = resolve
+	})
+	const fetchFn = vi.fn<typeof fetch>().mockImplementation(() => held)
+	const owner = new AbortController()
+	const pending = beginGrokDeviceLogin({
+		home,
+		fetch: fetchFn,
+		authOrigin: 'https://auth.example.test',
+		signal: owner.signal,
+	})
+	owner.abort(new Error('login replaced'))
+	resolveHeld(
+		new Response(
+			JSON.stringify({
+				device_code: 'device-1',
+				user_code: 'CODE',
+				verification_uri: 'https://auth.example.test/device',
+				interval: 1,
+				expires_in: 30,
+			}),
+			{ status: 200 },
+		),
+	)
+	await expect(pending).rejects.toThrow()
+	expect(readStoredGrokCredential(home)).toBeNull()
+})
+
 it('cancels a pending poll without leaving its delay timer alive', async () => {
 	vi.useFakeTimers()
 	try {

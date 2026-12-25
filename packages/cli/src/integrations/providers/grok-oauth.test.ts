@@ -184,6 +184,49 @@ describe('stored Grok refresh', () => {
 		).rejects.toBeInstanceOf(CredentialRefreshRejectedError)
 	})
 
+	it('lets a second waiter finish when the first caller cancels', async () => {
+		const root = home()
+		const now = Date.now()
+		writeStoredGrokCredential(
+			{
+				accessToken: 'access-before',
+				refreshToken: 'refresh-before',
+				expiresAt: now - 1,
+			},
+			root,
+		)
+		const held = deferred<Response>()
+		const fetchFn = vi.fn<typeof fetch>().mockImplementation(() => held.promise)
+		const firstAbort = new AbortController()
+		const secondAbort = new AbortController()
+		const first = ensureFreshStoredGrokCredential(firstAbort.signal, {
+			home: root,
+			fetch: fetchFn,
+			now,
+		})
+		const second = ensureFreshStoredGrokCredential(secondAbort.signal, {
+			home: root,
+			fetch: fetchFn,
+			now,
+		})
+		firstAbort.abort(new Error('catalogue deadline'))
+		await expect(first).rejects.toThrow('catalogue deadline')
+		held.resolve(
+			new Response(
+				JSON.stringify({
+					access_token: 'access-after',
+					refresh_token: 'refresh-after',
+					expires_in: 3600,
+				}),
+				{ status: 200 },
+			),
+		)
+		await expect(second).resolves.toMatchObject({ accessToken: 'access-after' })
+		expect(secondAbort.signal.aborted).toBe(false)
+		expect(fetchFn).toHaveBeenCalledTimes(1)
+		expect(readStoredGrokCredential(root)?.accessToken).toBe('access-after')
+	})
+
 	it('treats logout during refresh as credential withdrawal', async () => {
 		const root = home()
 		const now = Date.now()

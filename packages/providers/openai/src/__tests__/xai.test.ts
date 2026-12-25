@@ -59,6 +59,18 @@ describe('xAI drivers', () => {
 		expect(list).toHaveBeenCalledTimes(1)
 	})
 
+	it('asks /models once for context windows after an ordinary listing', async () => {
+		const provider = new XaiProvider({ apiKey: 'api-key' })
+		const list = vi.fn(async () => ({ data: [{ id: 'grok-4.7' }] }))
+		;(provider as unknown as { client: { models: { list: unknown } } }).client = {
+			models: { list },
+		}
+		await provider.listModels()
+		expect(await provider.resolveContextWindow('grok-4.7')).toBeUndefined()
+		expect(await provider.resolveAutoCompactLimit('grok-4.7')).toBeUndefined()
+		expect(list).toHaveBeenCalledTimes(1)
+	})
+
 	it('reads the client version from the Namzu override, then the shared override', () => {
 		expect(grokClientVersion({ NAMZU_GROK_CLIENT_VERSION: '1.2.3' })).toBe('1.2.3')
 		expect(grokClientVersion({ GROK_CLIENT_VERSION: '1.2.4' })).toBe('1.2.4')
