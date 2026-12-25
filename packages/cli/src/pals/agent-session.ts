@@ -53,6 +53,7 @@ import {
 	type Preferences,
 	type ProviderId,
 	ensureFreshStoredCodexCredential,
+	ensureFreshStoredGrokCredential,
 	ensureRegistered,
 	findDetected,
 	primaryProvider,
@@ -622,6 +623,18 @@ export async function createPalAgentSession(
 					...current.codex,
 					accountId: credential.accountId,
 					expiresAt: credential.expiresAt,
+				},
+			}
+		} else if (current?.entry.id === 'grok' && current.oauth?.origin === 'stored') {
+			const credential = await ensureFreshStoredGrokCredential(controller.signal)
+			current = {
+				...current,
+				apiKey: credential.accessToken,
+				oauth: {
+					...current.oauth,
+					refreshToken: credential.refreshToken,
+					expiresAt: credential.expiresAt,
+					origin: 'stored',
 				},
 			}
 		} else if (current?.entry.id === 'codex' && current.source.kind === 'codex-file') {

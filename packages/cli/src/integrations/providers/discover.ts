@@ -17,9 +17,11 @@ import type { CustomEndpoint } from '../../config/custom-endpoints.js'
 import { startupNow, startupSpan, startupTime } from '../../startup-record.js'
 import {
 	locateStoredCodexCredential,
+	locateStoredGrokCredential,
 	locateStoredSubscriptionCredential,
 	readStoredApiKeys,
 	readStoredCodexCredential,
+	readStoredGrokCredential,
 	readStoredGeminiApiKey,
 	readStoredM365Credential,
 	readStoredSubscriptionCredential,
@@ -284,6 +286,9 @@ export async function discoverProviders(
 	const storedCodexCredential = opts.skipStored
 		? null
 		: readStoredCodexCredential(...(opts.home === undefined ? [] : [opts.home]))
+	const storedGrokCredential = opts.skipStored
+		? null
+		: readStoredGrokCredential(...(opts.home === undefined ? [] : [opts.home]))
 	// One read for every provider that accepts a typed key, not one per provider.
 	const storedApiKeys: Readonly<Record<string, string>> = opts.skipStored
 		? {}
@@ -448,6 +453,16 @@ export async function discoverProviders(
 				}
 				sources.push(storedSource(locateStoredSubscriptionCredential(opts.home), opts.home))
 			}
+		}
+
+		if (id === 'grok' && storedGrokCredential) {
+			apiKey = storedGrokCredential.accessToken
+			oauth = {
+				refreshToken: storedGrokCredential.refreshToken,
+				expiresAt: storedGrokCredential.expiresAt,
+				origin: 'stored',
+			}
+			sources.push(storedSource(locateStoredGrokCredential(opts.home), opts.home))
 		}
 
 		if (id === 'codex' && (storedCodexCredential || usableCodexFileCredential)) {

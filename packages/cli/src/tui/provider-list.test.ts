@@ -183,15 +183,15 @@ describe('the rows a picker draws', () => {
 		)
 	})
 
-	it('draws at most nine rows, which is what the digit shortcut reaches', () => {
-		// The ceiling is nine because there are nine vendors this screen can draw
-		// — the seven that can be set up with a typed credential, plus the two
-		// local servers that only discovery can add. Before one vendor became one
-		// row, this input drew ten: the subscription and the API key were two rows
-		// for one vendor, and the tenth row was the duplicate.
+	it('draws one row per vendor this screen can offer', () => {
+		// Eight vendors take a typed credential, and the two local servers join
+		// when discovery finds them. Before one vendor became one row, this input
+		// drew an extra line: the subscription and the API key were two rows for
+		// one vendor.
 		const rows = providerListRows([CODEX_DEVICE, LOCAL_OLLAMA, LOCAL_LMSTUDIO])
 
-		expect(rows).toHaveLength(9)
+		expect(rows).toHaveLength(10)
+		expect(rows.filter((row) => row.vendor === 'xai')).toHaveLength(1)
 	})
 })
 
@@ -411,6 +411,7 @@ describe('what a row says is missing', () => {
 describe('the entries a vendor is made of', () => {
 	it('derives membership from the registry field, in registry order', () => {
 		expect(providerEntriesOfVendor('openai').map((entry) => entry.id)).toEqual(['codex', 'openai'])
+		expect(providerEntriesOfVendor('xai').map((entry) => entry.id)).toEqual(['grok', 'xai'])
 		expect(providerEntriesOfVendor('anthropic').map((entry) => entry.id)).toEqual(['anthropic'])
 	})
 

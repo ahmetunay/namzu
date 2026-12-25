@@ -25,22 +25,28 @@ import {
 	clearStoredCodexCredential,
 	clearStoredGeminiApiKey,
 	clearStoredGeminiApiKeyIf,
+	clearStoredGrokCredential,
 	clearStoredSubscriptionCredential,
 	googleApiKeyPath,
 	inspectStoredCodexCredential,
+	inspectStoredGrokCredential,
 	inspectStoredSubscriptionCredential,
 	locateStoredCodexCredential,
+	locateStoredGrokCredential,
 	locateStoredSubscriptionCredential,
 	readOwnGeminiApiKey,
 	readOwnStoredApiKey,
 	readOwnStoredApiKeys,
 	readStoredCodexCredential,
+	readStoredGrokCredential,
 	readStoredSubscriptionCredential,
 	replaceStoredCodexCredential,
+	replaceStoredGrokCredential,
 	replaceStoredSubscriptionCredential,
 	writeStoredApiKey,
 	writeStoredCodexCredential,
 	writeStoredGeminiApiKey,
+	writeStoredGrokCredential,
 	writeStoredSubscriptionCredential,
 } from '../providers/credential-store.js'
 import {
@@ -88,6 +94,8 @@ export function createFileVault(home?: string): CredentialVault {
 					return readStoredSubscriptionCredential(home)
 				case 'chatgpt-sign-in':
 					return readStoredCodexCredential(home)
+				case 'grok-sign-in':
+					return readStoredGrokCredential(home)
 				case 'm365-sign-in':
 					return readStoredM365Credential(home)
 				case 'api-key':
@@ -112,6 +120,8 @@ export function createFileVault(home?: string): CredentialVault {
 					return writeStoredSubscriptionCredential(value as VaultValues['claude-sign-in'], home)
 				case 'chatgpt-sign-in':
 					return writeStoredCodexCredential(value as VaultValues['chatgpt-sign-in'], home)
+				case 'grok-sign-in':
+					return writeStoredGrokCredential(value as VaultValues['grok-sign-in'], home)
 				case 'm365-sign-in':
 					return writeStoredM365Credential(value as VaultValues['m365-sign-in'], home)
 				case 'api-key':
@@ -131,6 +141,9 @@ export function createFileVault(home?: string): CredentialVault {
 					return true
 				case 'chatgpt-sign-in':
 					clearStoredCodexCredential(home)
+					return true
+				case 'grok-sign-in':
+					clearStoredGrokCredential(home)
 					return true
 				case 'm365-sign-in':
 					return clearStoredM365Credential(home)
@@ -173,6 +186,12 @@ export function createFileVault(home?: string): CredentialVault {
 						replacement as VaultValues['chatgpt-sign-in'],
 						home,
 					) as VaultSwap<VaultValues[K]>
+				case 'grok-sign-in':
+					return replaceStoredGrokCredential(
+						expected as VaultValues['grok-sign-in'],
+						replacement as VaultValues['grok-sign-in'],
+						home,
+					) as VaultSwap<VaultValues[K]>
 				case 'm365-sign-in':
 					return replaceStoredM365Credential(
 						expected as VaultValues['m365-sign-in'],
@@ -192,6 +211,7 @@ export function createFileVault(home?: string): CredentialVault {
 		inspect(kind, name): VaultInspection {
 			if (kind === 'claude-sign-in') return inspectStoredSubscriptionCredential(home)
 			if (kind === 'chatgpt-sign-in') return inspectStoredCodexCredential(home)
+			if (kind === 'grok-sign-in') return inspectStoredGrokCredential(home)
 			return get(kind, name) === null ? 'absent' : 'usable'
 		},
 		where(kind, name) {
@@ -202,6 +222,10 @@ export function createFileVault(home?: string): CredentialVault {
 				}
 				case 'chatgpt-sign-in': {
 					const at = locateStoredCodexCredential(home)
+					return at === null ? null : ownerOnly(at.path, at.shared)
+				}
+				case 'grok-sign-in': {
+					const at = locateStoredGrokCredential(home)
 					return at === null ? null : ownerOnly(at.path, at.shared)
 				}
 				case 'm365-sign-in':

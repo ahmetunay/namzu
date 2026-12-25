@@ -665,6 +665,8 @@ export class OpenAIProvider implements LLMProvider {
 			timeout: this.config.timeout,
 			maxRetries: this.config.maxRetries,
 			defaultHeaders: { ...attributionHeaders(), ...(this.config.defaultHeaders ?? {}) },
+			listing: 'openai',
+			promptCacheKey: true,
 		})
 		return this.responses
 	}

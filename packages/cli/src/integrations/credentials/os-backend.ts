@@ -51,6 +51,7 @@ const NAMED = new Set<string>(['api-key'])
 const KINDS = new Set<string>([
 	'claude-sign-in',
 	'chatgpt-sign-in',
+	'grok-sign-in',
 	'm365-sign-in',
 	'api-key',
 	'gemini-api-key',
@@ -370,7 +371,7 @@ export function createOsVault(options: OsVaultOptions): OsVault {
 		removeAll(family) {
 			const kinds =
 				family === 'sign-ins'
-					? new Set(['claude-sign-in', 'chatgpt-sign-in'])
+					? new Set(['claude-sign-in', 'chatgpt-sign-in', 'grok-sign-in'])
 					: new Set(['api-key'])
 			mutate((entries) => {
 				const kept = entries.filter((entry) => !kinds.has(entry.kind))

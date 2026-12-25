@@ -11,6 +11,8 @@ export type BuiltinProviderId =
 	| 'codex'
 	| 'google'
 	| 'openai'
+	| 'grok'
+	| 'xai'
 	| 'openrouter'
 	| 'zen'
 	| 'zen-go'
@@ -26,7 +28,7 @@ export type ProviderId = BuiltinProviderId | `custom:${string}`
 /** SDK type passed to `ProviderRegistry.create({type, ...})`. */
 export type SdkProviderType = BuiltinProviderId
 
-export type SubscriptionProviderId = 'anthropic' | 'codex' | 'm365copilot'
+export type SubscriptionProviderId = 'anthropic' | 'codex' | 'm365copilot' | 'grok'
 
 /**
  * What each vendor's row in the provider picker is called, keyed by the vendor
@@ -63,6 +65,7 @@ export type SubscriptionProviderId = 'anthropic' | 'codex' | 'm365copilot'
 export const VENDOR_NAMES = Object.freeze({
 	anthropic: 'Anthropic (Claude)',
 	openai: 'OpenAI',
+	xai: 'xAI (Grok)',
 	google: 'Google (Gemini)',
 	deepseek: 'DeepSeek',
 	openrouter: 'OpenRouter',
@@ -206,6 +209,36 @@ const BUILTIN_PROVIDERS: Readonly<Record<BuiltinProviderId, ProviderRegistryEntr
 			vendor: 'openai',
 			envVars: ['OPENAI_API_KEY'],
 			defaultModel: 'gpt-4o',
+			requiresApiKey: true,
+			acceptsTypedCredential: true,
+			constructible: true,
+			driverPackage: '@namzu/openai',
+		},
+		grok: {
+			id: 'grok',
+			label: 'xAI (Grok subscription)',
+			// The subscription side of the vendor below: one product, two ways in.
+			vendor: 'xai',
+			// A Grok subscription token is never accepted through an environment
+			// variable here. Discovery reads Namzu's owned envelope instead.
+			envVars: [],
+			defaultBaseUrl: 'https://cli-chat-proxy.grok.com/v1',
+			defaultModel: 'grok-4.7',
+			requiresApiKey: true,
+			acceptsTypedCredential: false,
+			subscriptionLogin: 'device',
+			constructible: true,
+			driverPackage: '@namzu/openai',
+		},
+		xai: {
+			id: 'xai',
+			label: 'xAI',
+			// The key side of the vendor above. `VENDOR_NAMES` names the row this
+			// and `grok` share.
+			vendor: 'xai',
+			envVars: ['XAI_API_KEY'],
+			defaultBaseUrl: 'https://api.x.ai/v1',
+			defaultModel: 'grok-4.7',
 			requiresApiKey: true,
 			acceptsTypedCredential: true,
 			constructible: true,

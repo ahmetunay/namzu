@@ -53,15 +53,20 @@ export {
 	clearAllStoredCredentials,
 	clearStoredSubscriptionCredential,
 	clearStoredCodexCredential,
+	clearStoredGrokCredential,
 	clearStoredGeminiApiKey,
 	locateStoredCodexCredential,
+	locateStoredGrokCredential,
 	locateStoredSubscriptionCredential,
 	readStoredSubscriptionCredential,
 	readStoredCodexCredential,
+	readStoredGrokCredential,
 	readStoredGeminiApiKey,
 	replaceStoredCodexCredential,
+	replaceStoredGrokCredential,
 	writeStoredSubscriptionCredential,
 	writeStoredCodexCredential,
+	writeStoredGrokCredential,
 	writeStoredGeminiApiKey,
 } from '../credentials/index.js'
 export {
@@ -73,6 +78,19 @@ export {
 	ensureFreshStoredCodexCredential,
 	type StoredCodexRefreshOptions,
 } from './codex-oauth.js'
+export {
+	beginGrokDeviceLogin,
+	GROK_AUTH_ORIGIN,
+	GROK_OAUTH_CLIENT_ID,
+	GROK_OAUTH_SCOPES,
+	type GrokDeviceLogin,
+	type GrokDeviceLoginOptions,
+	type GrokDeviceLoginOutcome,
+} from './grok-device-login.js'
+export {
+	ensureFreshStoredGrokCredential,
+	type StoredGrokRefreshOptions,
+} from './grok-oauth.js'
 export { MANUAL_REDIRECT_URI, OAUTH_SCOPES } from './identity.js'
 export {
 	CredentialPublicationError,

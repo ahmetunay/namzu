@@ -29,6 +29,12 @@ const claude = (token: string) => ({
 	scopes: ['user:inference'],
 })
 const chatgpt = (token: string) => ({ ...claude(token), accountId: 'acct-1' })
+const grok = (token: string) => ({
+	accessToken: token,
+	refreshToken: `${token}-refresh`,
+	expiresAt: 9_000,
+	scopes: ['grok-cli:access'],
+})
 const m365 = (token: string): StoredM365Credential => ({
 	accessToken: token,
 	refreshToken: `${token}-refresh`,
@@ -86,12 +92,15 @@ describe.each(backends)('the %s backend', (_name, open) => {
 		const vault = open()
 		vault.put('claude-sign-in', claude('c1'))
 		vault.put('chatgpt-sign-in', chatgpt('g1'))
+		vault.put('grok-sign-in', grok('k1'))
 		vault.remove('claude-sign-in')
 		expect(vault.get('chatgpt-sign-in')?.accessToken).toBe('g1')
+		expect(vault.get('grok-sign-in')?.accessToken).toBe('k1')
 		vault.put('claude-sign-in', claude('c2'))
 		vault.removeAll('sign-ins')
 		expect(vault.get('claude-sign-in')).toBeNull()
 		expect(vault.get('chatgpt-sign-in')).toBeNull()
+		expect(vault.get('grok-sign-in')).toBeNull()
 	})
 
 	it('swaps a refreshed token only while the entry still holds the old one', () => {
@@ -112,6 +121,9 @@ describe.each(backends)('the %s backend', (_name, open) => {
 		vault.put('chatgpt-sign-in', chatgpt('old'))
 		expect(vault.replaceIf('chatgpt-sign-in', chatgpt('old'), chatgpt('new')).replaced).toBe(true)
 		expect(vault.replaceIf('chatgpt-sign-in', chatgpt('old'), chatgpt('x')).replaced).toBe(false)
+		vault.put('grok-sign-in', grok('old'))
+		expect(vault.replaceIf('grok-sign-in', grok('old'), grok('new')).replaced).toBe(true)
+		expect(vault.replaceIf('grok-sign-in', grok('old'), grok('x')).replaced).toBe(false)
 		vault.put('m365-sign-in', m365('old'))
 		expect(vault.replaceIf('m365-sign-in', m365('old'), m365('new')).replaced).toBe(true)
 		const lost = vault.replaceIf('m365-sign-in', m365('old'), m365('x'))

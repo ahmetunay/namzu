@@ -46,12 +46,14 @@ import {
 	apiKeyLogoutTarget,
 	apiKeysPath,
 	beginCodexDeviceLogin,
+	beginGrokDeviceLogin,
 	beginSubscriptionLogin,
 	clearAllStoredApiKeys,
 	clearAllStoredCredentials,
 	clearStoredApiKey,
 	clearStoredCodexCredential,
 	clearStoredGeminiApiKey as clearStoredGoogleApiKey,
+	clearStoredGrokCredential,
 	clearStoredSubscriptionCredential,
 	completePendingSubscriptionLogin,
 	credentialsPath,
@@ -59,6 +61,7 @@ import {
 	isApiKeyLogoutTarget,
 	listStoredApiKeyProviders,
 	locateStoredCodexCredential,
+	locateStoredGrokCredential,
 	locateStoredSubscriptionCredential,
 	readStoredApiKey,
 	readStoredGeminiApiKey as readStoredGoogleApiKey,
@@ -75,6 +78,7 @@ import {
 	describeAllCredentialsLogout,
 	describeApiKeyLogout,
 	describeCodexDeviceLoginStart,
+	describeGrokDeviceLoginStart,
 	describeLoginOutcome,
 	describeLoginStart,
 	describeM365Logout,
@@ -84,7 +88,7 @@ import { openInBrowser } from '../tui/open-browser.js'
 import type { CommandDef } from './types.js'
 
 const LOGIN_HELP = [
-	'Usage: namzu auth login <claude|codex|m365> [options]',
+	'Usage: namzu auth login <claude|codex|grok|m365> [options]',
 	'',
 	'Sign in with a provider subscription and store the credential on this machine.',
 	'',
@@ -100,6 +104,7 @@ const LOGIN_HELP = [
 	'(standard input closed), the sign-in is kept for 10 minutes, the address is',
 	'printed, and you finish with: namzu auth login claude --code <code>.',
 	'Codex sign-in prints a device code and polls while you approve it in the browser.',
+	'Grok sign-in prints a device code and polls while you approve it in the browser.',
 	'Microsoft 365 Copilot (m365, microsoft or copilot) needs a work or school account. On a',
 	'computer with Namzu Desktop, sign in there: Desktop captures the finished address itself,',
 	'and this terminal uses the same sign-in. Here, the browser ends on a page that says',
@@ -123,7 +128,7 @@ const DESKTOP_SHARED_LOGOUT_NOTE =
 	'This terminal now uses the subscription signed in on Namzu Desktop on Windows (a sign-in of its own was hidden behind it, or never existed). It was not removed: it belongs to Desktop, so signing out here would sign Desktop out too. Sign out in Desktop to remove it, or set shareDesktopSignIn to false (or NAMZU_SHARE_DESKTOP_SIGNIN=0) so this terminal stops using it.'
 
 const LOGOUT_HELP = [
-	'Usage: namzu auth logout [claude|codex|gemini|<provider>|all]',
+	'Usage: namzu auth logout [claude|codex|grok|gemini|<provider>|all]',
 	'',
 	'Remove a credential created by Namzu on this machine.',
 	'With no target, all Namzu-owned credentials are removed.',
@@ -139,6 +144,7 @@ export function parseLogoutTarget(argv: readonly string[]): LogoutTarget | null 
 	const value = argv[0]?.toLowerCase()
 	if (value === 'claude' || value === 'anthropic') return 'anthropic'
 	if (value === 'codex' || value === 'chatgpt') return 'codex'
+	if (value === 'grok') return 'grok'
 	if (value === 'gemini' || value === 'google') return 'google'
 	if (value === 'm365' || value === 'microsoft' || value === 'copilot' || value === 'm365copilot')
 		return 'm365copilot'
@@ -198,6 +204,11 @@ export function parseLoginFlags(argv: readonly string[]): LoginFlags {
 		if (arg === 'codex' || arg === 'chatgpt') {
 			if (provider) unknown.push(arg)
 			else provider = 'codex'
+			continue
+		}
+		if (arg === 'grok') {
+			if (provider) unknown.push(arg)
+			else provider = 'grok'
 			continue
 		}
 		if (arg === 'm365' || arg === 'microsoft' || arg === 'copilot' || arg === 'm365copilot') {
@@ -271,14 +282,14 @@ export const loginCommand: CommandDef = {
 		}
 		if (!flags.provider) {
 			ctx.formatter.print({
-				text: `Choose which subscription Namzu should own:\n  namzu auth login claude\n  namzu auth login codex\n  namzu auth login m365\n\nAPI keys remain optional alternatives.\n\n${LOGIN_HELP}`,
+				text: `Choose which subscription Namzu should own:\n  namzu auth login claude\n  namzu auth login codex\n  namzu auth login grok\n  namzu auth login m365\n\nAPI keys remain optional alternatives.\n\n${LOGIN_HELP}`,
 			})
 			return EXIT_USAGE
 		}
 
-		if (flags.code !== undefined && flags.provider === 'codex') {
+		if (flags.code !== undefined && (flags.provider === 'codex' || flags.provider === 'grok')) {
 			ctx.formatter.print({
-				text: `--code finishes a Claude or Microsoft 365 sign-in; the Codex sign-in needs no code.\n\n${LOGIN_HELP}`,
+				text: `--code finishes a Claude or Microsoft 365 sign-in; the Codex and Grok sign-ins need no code.\n\n${LOGIN_HELP}`,
 			})
 			return EXIT_USAGE
 		}
@@ -323,6 +334,44 @@ export const loginCommand: CommandDef = {
 			ctx.formatter.print({
 				text: describeLoginOutcome(outcome, {
 					retry: 'namzu auth login codex',
+					remove: 'namzu auth logout',
+				}),
+			})
+			return outcome.ok ? EXIT_OK : EXIT_FAIL
+		}
+
+		if (flags.provider === 'grok') {
+			let login: Awaited<ReturnType<typeof beginGrokDeviceLogin>>
+			try {
+				login = await beginGrokDeviceLogin()
+			} catch (error) {
+				ctx.formatter.print({
+					text: `Could not start Grok sign-in: ${error instanceof Error ? error.message : String(error)}`,
+				})
+				return EXIT_FAIL
+			}
+			ctx.formatter.print({
+				text: describeGrokDeviceLoginStart({
+					url: login.url,
+					userCode: login.userCode,
+					browserOpened: flags.noBrowser ? false : openInBrowser(login.url),
+				}),
+			})
+			const timeout = new Promise<LoginOutcome>((resolve) =>
+				setTimeout(
+					() =>
+						resolve({
+							ok: false,
+							reason: 'Timed out waiting for Grok sign-in. Nothing was stored.',
+						}),
+					flags.timeoutMs,
+				).unref(),
+			)
+			const outcome = await Promise.race([login.waitForCompletion(), timeout])
+			login.cancel()
+			ctx.formatter.print({
+				text: describeLoginOutcome(outcome, {
+					retry: 'namzu auth login grok',
 					remove: 'namzu auth logout',
 				}),
 			})
@@ -572,7 +621,9 @@ export const logoutCommand: CommandDef = {
 		const subscriptionAt = locateStoredSubscriptionCredential()
 		const codexAt = locateStoredCodexCredential()
 		const hadSubscription = subscriptionAt !== null && subscriptionAt.shared === null
+		const grokAt = locateStoredGrokCredential()
 		const hadCodex = codexAt !== null && codexAt.shared === null
+		const hadGrok = grokAt !== null && grokAt.shared === null
 		// Evaluated after the removal: a sign-out that leaves Desktop's sign-in as the one this
 		// terminal now uses (it was hidden behind the terminal's own) must say so.
 		const desktopNote = (): string => {
@@ -621,7 +672,7 @@ export const logoutCommand: CommandDef = {
 						: `${describeAllCredentialsLogout(
 								path,
 								googleApiKeyPath(),
-								hadSubscription || hadCodex || hadGoogleKey || hadKeys || hadM365,
+								hadSubscription || hadCodex || hadGrok || hadGoogleKey || hadKeys || hadM365,
 								apiKeysPath(),
 							)}${desktopNote()}`,
 			})
@@ -630,6 +681,7 @@ export const logoutCommand: CommandDef = {
 		try {
 			if (target === 'anthropic') clearStoredSubscriptionCredential()
 			else if (target === 'codex') clearStoredCodexCredential()
+			else if (target === 'grok') clearStoredGrokCredential()
 			else clearStoredGoogleApiKey()
 		} catch (err) {
 			ctx.formatter.print({
@@ -641,7 +693,13 @@ export const logoutCommand: CommandDef = {
 			text: `${describeProviderLogout(
 				path,
 				target,
-				target === 'anthropic' ? hadSubscription : target === 'codex' ? hadCodex : hadGoogleKey,
+				target === 'anthropic'
+					? hadSubscription
+					: target === 'codex'
+						? hadCodex
+						: target === 'grok'
+							? hadGrok
+							: hadGoogleKey,
 			)}${desktopNote()}`,
 		})
 		return EXIT_OK
@@ -694,11 +752,23 @@ export const providerSignInDrivers = {
 			wait: login.waitForCompletion,
 		}
 	},
+	grok: async (signal: AbortSignal): Promise<ProviderSignInFlow> => {
+		const login = await beginGrokDeviceLogin({ signal })
+		return {
+			kind: 'device-code',
+			url: login.url,
+			code: login.userCode,
+			wait: login.waitForCompletion,
+		}
+	},
 }
 
 /** Providers whose own sign-in can be removed from a surface that owns no terminal. */
 export const providerSignOutDrivers: Readonly<Record<string, () => void>> = {
 	[M365_ID]: () => {
 		clearStoredM365Credential()
+	},
+	grok: () => {
+		clearStoredGrokCredential()
 	},
 }

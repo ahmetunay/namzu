@@ -283,6 +283,7 @@ import {
 	type ApiKeyLogoutTarget,
 	type CodexDeviceLogin,
 	type DetectedProvider,
+	type GrokDeviceLogin,
 	PROVIDER_REGISTRY,
 	type Preferences,
 	type ProviderChoice,
@@ -293,12 +294,14 @@ import {
 	automaticChoice,
 	automaticKind,
 	beginCodexDeviceLogin,
+	beginGrokDeviceLogin,
 	beginSubscriptionLogin,
 	clearAllStoredApiKeys,
 	clearAllStoredCredentials,
 	clearStoredApiKey,
 	clearStoredCodexCredential,
 	clearStoredGeminiApiKey as clearStoredGoogleApiKey,
+	clearStoredGrokCredential,
 	clearStoredM365Credential,
 	clearStoredSubscriptionCredential,
 	credentialsPath,
@@ -312,6 +315,7 @@ import {
 	readStoredApiKey,
 	readStoredCodexCredential,
 	readStoredGeminiApiKey as readStoredGoogleApiKey,
+	readStoredGrokCredential,
 	readStoredM365Credential,
 	readStoredSubscriptionCredential,
 	signedInSubscriptionProviders,
@@ -765,6 +769,7 @@ import {
 	describeAllCredentialsLogout,
 	describeApiKeyLogout,
 	describeCodexDeviceLoginStart,
+	describeGrokDeviceLoginStart,
 	describeLoginOutcome,
 	describeLoginStart,
 	describeM365Logout,
@@ -800,6 +805,7 @@ import {
 	overviewThreadLines,
 	parseOverviewCommand,
 } from './overview-command.js'
+import { type OwnedLoginAttempt, createOwnedLoginAttempt } from './owned-login-attempt.js'
 import { autoResumeDelayMs, startAutoResume } from './pause-auto-resume.js'
 import {
 	type HeldInput,
@@ -3823,6 +3829,8 @@ function AppBody({
 	 */
 	const loginRef = useRef<SubscriptionLogin | null>(null)
 	const codexLoginRef = useRef<CodexDeviceLogin | null>(null)
+	const grokLoginRef = useRef<GrokDeviceLogin | null>(null)
+	const grokLoginAttemptRef = useRef<OwnedLoginAttempt | null>(null)
 	const loginAbortCleanupRef = useRef<(() => void) | null>(null)
 	/** Revokes automatic first-run construction when this App no longer exists. */
 	const [appLifetime] = useState(() => new AbortController())
@@ -3834,6 +3842,10 @@ function AppBody({
 		loginRef.current = null
 		codexLoginRef.current?.cancel()
 		codexLoginRef.current = null
+		grokLoginRef.current?.cancel()
+		grokLoginRef.current = null
+		grokLoginAttemptRef.current?.cancel()
+		grokLoginAttemptRef.current = null
 	}, [])
 	const runProbeRef = useRef<
 		| ((options?: {
@@ -6551,6 +6563,7 @@ function AppBody({
 			const path = target === 'google' ? googleApiKeyPath() : credentialsPath()
 			const hadClaude = readStoredSubscriptionCredential() !== null
 			const hadCodex = readStoredCodexCredential() !== null
+			const hadGrok = readStoredGrokCredential() !== null
 			const hadGoogleKey = readStoredGoogleApiKey() !== null
 			if (target === 'all') {
 				const hadKeys = listStoredApiKeyProviders().length > 0
@@ -6588,7 +6601,7 @@ function AppBody({
 					describeAllCredentialsLogout(
 						path,
 						googleApiKeyPath(),
-						hadClaude || hadCodex || hadGoogleKey || hadKeys || hadM365,
+						hadClaude || hadCodex || hadGrok || hadGoogleKey || hadKeys || hadM365,
 						apiKeysPath(),
 					),
 				)
@@ -6597,6 +6610,7 @@ function AppBody({
 			try {
 				if (target === 'anthropic') clearStoredSubscriptionCredential()
 				else if (target === 'codex') clearStoredCodexCredential()
+				else if (target === 'grok') clearStoredGrokCredential()
 				else clearStoredGoogleApiKey()
 			} catch (error) {
 				pushSystem('error', explainFailure(error, `Could not remove ${homePath(path)}.`))
@@ -6607,7 +6621,13 @@ function AppBody({
 				describeProviderLogout(
 					path,
 					target,
-					target === 'anthropic' ? hadClaude : target === 'codex' ? hadCodex : hadGoogleKey,
+					target === 'anthropic'
+						? hadClaude
+						: target === 'codex'
+							? hadCodex
+							: target === 'grok'
+								? hadGrok
+								: hadGoogleKey,
 				),
 			)
 		},
@@ -8434,7 +8454,46 @@ function AppBody({
 	 * working credential and no chosen provider should be.
 	 */
 	const startOrFinishLogin = useCallback(
-		async (pasted?: string) => {
+		async (pasted?: string, provider?: 'grok') => {
+			if (provider === 'grok') {
+				cancelPendingLogin()
+				const attempt = createOwnedLoginAttempt()
+				grokLoginAttemptRef.current = attempt
+				let start: GrokDeviceLogin
+				try {
+					start = await beginGrokDeviceLogin({ signal: attempt.signal })
+				} catch (error) {
+					if (attempt.isCurrent()) {
+						pushMessage('system', explainFailure(error, 'Could not start Grok sign-in.'))
+					}
+					if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
+					return
+				}
+				if (!attempt.isCurrent() || grokLoginAttemptRef.current !== attempt) {
+					start.cancel()
+					return
+				}
+				grokLoginRef.current = start
+				pushMessage(
+					'system',
+					describeGrokDeviceLoginStart({
+						url: start.url,
+						userCode: start.userCode,
+						browserOpened: openInBrowser(start.url),
+					}),
+				)
+				const outcome = await start.waitForCompletion()
+				if (grokLoginRef.current !== start) return
+				grokLoginRef.current = null
+				if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
+				start.cancel()
+				pushMessage('system', describeLoginOutcome(outcome))
+				if (outcome.ok) {
+					setPickerInitialView('providers')
+					await runProbeRef.current?.({ announce: true })
+				}
+				return
+			}
 			if (pasted !== undefined) {
 				const pending = loginRef.current
 				if (!pending) {
@@ -8489,6 +8548,43 @@ function AppBody({
 		): Promise<'awaiting-input' | 'finished' | 'failed'> => {
 			if (signal.aborted) return 'failed'
 			cancelPendingLogin()
+			if (provider === 'grok') {
+				const attempt = createOwnedLoginAttempt(signal)
+				grokLoginAttemptRef.current = attempt
+				let start: GrokDeviceLogin
+				try {
+					start = await beginGrokDeviceLogin({ signal: attempt.signal })
+				} catch (error) {
+					if (attempt.isCurrent() && !signal.aborted) {
+						setPickerNotice(explainFailure(error, 'Could not start Grok sign-in.'))
+					}
+					if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
+					return 'failed'
+				}
+				if (!attempt.isCurrent() || grokLoginAttemptRef.current !== attempt || signal.aborted) {
+					start.cancel()
+					return 'failed'
+				}
+				grokLoginRef.current = start
+				setPickerNotice(
+					describeGrokDeviceLoginStart({
+						url: start.url,
+						userCode: start.userCode,
+						browserOpened: openInBrowser(start.url),
+					}),
+				)
+				const outcome = await start.waitForCompletion()
+				if (grokLoginRef.current !== start || signal.aborted) return 'failed'
+				grokLoginRef.current = null
+				if (grokLoginAttemptRef.current === attempt) grokLoginAttemptRef.current = null
+				start.cancel()
+				setPickerNotice(describeLoginOutcome(outcome))
+				if (outcome.ok) {
+					setPickerInitialView('providers')
+					await runProbeRef.current?.({ signal, announce: true })
+				}
+				return 'finished'
+			}
 			if (provider === 'codex') {
 				let start: CodexDeviceLogin
 				try {
@@ -17346,7 +17442,7 @@ function AppBody({
 						return
 					}
 					case 'login':
-						void startOrFinishLogin(slash.pasted)
+						void startOrFinishLogin(slash.pasted, slash.provider)
 						return
 					case 'logout': {
 						if (slash.target) {
@@ -17356,6 +17452,7 @@ function AppBody({
 						const choices = [
 							...(readStoredSubscriptionCredential() ? (['anthropic'] as const) : []),
 							...(readStoredCodexCredential() ? (['codex'] as const) : []),
+							...(readStoredGrokCredential() ? (['grok'] as const) : []),
 							...(readStoredGoogleApiKey() ? (['google'] as const) : []),
 							...(readStoredM365Credential() ? (['m365copilot'] as const) : []),
 							...listStoredApiKeyProviders().map((id) => `key:${id}` as ApiKeyLogoutTarget),
@@ -17381,21 +17478,25 @@ function AppBody({
 										? 'Claude'
 										: choice === 'codex'
 											? 'Codex'
-											: choice === 'google'
-												? 'Gemini API key'
-												: choice === 'm365copilot'
-													? 'Microsoft 365 Copilot'
-													: `${PROVIDER_REGISTRY[choice.slice(4) as ProviderId].label} API key`,
+											: choice === 'grok'
+												? 'Grok'
+												: choice === 'google'
+													? 'Gemini API key'
+													: choice === 'm365copilot'
+														? 'Microsoft 365 Copilot'
+														: `${PROVIDER_REGISTRY[choice.slice(4) as ProviderId].label} API key`,
 								description:
 									choice === 'anthropic'
 										? 'Remove only Namzu’s Claude subscription.'
 										: choice === 'codex'
 											? 'Remove only Namzu’s Codex subscription.'
-											: choice === 'google'
-												? 'Remove only Namzu’s saved Gemini API key.'
-												: choice === 'm365copilot'
-													? 'Remove only Namzu’s Microsoft 365 Copilot sign-in.'
-													: 'Remove only the API key Namzu saved for this provider.',
+											: choice === 'grok'
+												? 'Remove only Namzu’s Grok subscription.'
+												: choice === 'google'
+													? 'Remove only Namzu’s saved Gemini API key.'
+													: choice === 'm365copilot'
+														? 'Remove only Namzu’s Microsoft 365 Copilot sign-in.'
+														: 'Remove only the API key Namzu saved for this provider.',
 							})),
 						})
 						return

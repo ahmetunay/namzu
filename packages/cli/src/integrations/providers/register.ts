@@ -90,6 +90,16 @@ export async function ensureRegistered(id: ProviderId): Promise<void> {
 			mod.registerCodex()
 			break
 		}
+		case 'grok': {
+			const mod = await import('@namzu/openai')
+			mod.registerGrok()
+			break
+		}
+		case 'xai': {
+			const mod = await import('@namzu/openai')
+			mod.registerXai()
+			break
+		}
 		case 'deepseek': {
 			const mod = await import('@namzu/deepseek')
 			mod.registerDeepSeek()

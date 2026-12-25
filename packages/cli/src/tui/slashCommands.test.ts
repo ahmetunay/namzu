@@ -1332,6 +1332,14 @@ describe('/login and /logout', () => {
 			kind: 'logout',
 			target: 'codex',
 		})
+		expect(runSlash('/login grok', ctx)).toEqual({
+			kind: 'login',
+			provider: 'grok',
+		})
+		expect(runSlash('/logout grok', ctx)).toEqual({
+			kind: 'logout',
+			target: 'grok',
+		})
 		expect(runSlash('/logout gemini', ctx)).toEqual({
 			kind: 'logout',
 			target: 'google',
@@ -1351,7 +1359,7 @@ describe('/login and /logout', () => {
 		expect(runSlash('/logout everything', ctx)).toEqual({
 			kind: 'message',
 			role: 'system',
-			content: 'Usage: /logout [claude|codex|gemini|<provider>|all]',
+			content: 'Usage: /logout [claude|codex|grok|gemini|<provider>|all]',
 		})
 	})
 

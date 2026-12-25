@@ -1,4 +1,5 @@
 import type { DetectedProvider } from './discover.js'
+import { ensureFreshStoredGrokCredential } from './grok-oauth.js'
 import {
 	CredentialWithdrawnError,
 	ensureFreshAnthropicCredential,
@@ -12,6 +13,26 @@ export function createCurrentCredentialReader() {
 		detected: DetectedProvider | null,
 		signal?: AbortSignal,
 	): Promise<DetectedProvider | null> => {
+		if (detected?.entry.id === 'grok' && detected.oauth?.origin === 'stored') {
+			const work = tail.then(async () => {
+				signal?.throwIfAborted()
+				const credential = await ensureFreshStoredGrokCredential(signal)
+				return {
+					...detected,
+					apiKey: credential.accessToken,
+					oauth: {
+						origin: 'stored' as const,
+						refreshToken: credential.refreshToken,
+						expiresAt: credential.expiresAt,
+					},
+				}
+			})
+			tail = work.then(
+				() => {},
+				() => {},
+			)
+			return work
+		}
 		if (detected?.entry.id !== 'anthropic' || !detected.oauth) {
 			signal?.throwIfAborted()
 			return Promise.resolve(detected)
